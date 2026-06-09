@@ -148,6 +148,7 @@ export function usePdf() {
 
   /**
    * 合并选中的项目
+   * 合并后原文件删除，新文件位置为第一个参与合并文件的位置
    */
   async function mergeFiles() {
     if (!canMerge.value) return;
@@ -158,7 +159,9 @@ export function usePdf() {
     try {
       const mergedPdf = await (await import('pdf-lib')).PDFDocument.create();
       const mergedParts = [];
+      const involvedFileIds = [];
       let totalPages = 0;
+      let firstFileIndex = -1;
 
       const selectedByFile = {};
       selectedItems.value.forEach(key => {
@@ -178,7 +181,13 @@ export function usePdf() {
         const file = files.value.find(f => f.id === fileId);
         if (!file) continue;
 
+        involvedFileIds.push(fileId);
         mergedParts.push(file.name);
+
+        // 记录第一个文件的位置
+        if (firstFileIndex === -1) {
+          firstFileIndex = files.value.findIndex(f => f.id === fileId);
+        }
 
         if (pageIndices.length > 0) {
           const srcDoc = await (await import('pdf-lib')).PDFDocument.load(file.bytes);
@@ -200,27 +209,29 @@ export function usePdf() {
       }
 
       const mergedBytes = await mergedPdf.save();
-      const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      const newFileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-      files.value.push({
-        id: fileId,
+      const newFile = {
+        id: newFileId,
         name: mergedParts.join('+'),
         bytes: mergedBytes,
         numPages: totalPages,
-        isExpanded: false,
         pages: Array.from({ length: totalPages }, (_, i) => ({
           originalIndex: i,
           pageNum: i + 1,
           isDeleted: false
         }))
-      });
+      };
 
-      Object.keys(selectedByFile).forEach(fileId => {
-        const key = `file:${fileId}`;
-        if (selectedItems.value.has(key)) {
-          files.value = files.value.filter(f => f.id !== fileId);
-        }
-      });
+      // 删除所有参与合并的原文件
+      files.value = files.value.filter(f => !involvedFileIds.includes(f.id));
+
+      // 将新文件插入到第一个参与合并文件的位置
+      if (firstFileIndex >= 0 && firstFileIndex <= files.value.length) {
+        files.value.splice(firstFileIndex, 0, newFile);
+      } else {
+        files.value.push(newFile);
+      }
 
       clearSelection();
     } catch (e) {
