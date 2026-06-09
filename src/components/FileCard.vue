@@ -4,8 +4,8 @@
   使用场景: 文件列表中的单个文件展示
 -->
 <template>
-  <div class="file-card" @click="$emit('open')">
-    <!-- 堆叠效果：3层卡片 -->
+  <div class="file-card">
+    <!-- 堆叠效果 -->
     <div class="file-card__stack">
       <div class="file-card__page file-card__page--back"></div>
       <div class="file-card__page file-card__page--middle"></div>
@@ -19,20 +19,29 @@
       <p class="file-card__meta">{{ numPages }} 页</p>
     </div>
 
-    <el-button
-      class="file-card__delete"
-      type="danger"
-      :icon="Delete"
-      circle
-      size="small"
-      @click.stop="$emit('remove')"
-    />
+    <!-- 操作按钮 -->
+    <div class="file-card__actions">
+      <el-button
+        type="danger"
+        :icon="Delete"
+        circle
+        size="small"
+        @click.stop="$emit('remove')"
+      />
+      <el-button
+        type="primary"
+        :icon="Expand"
+        circle
+        size="small"
+        @click.stop="$emit('expand')"
+      />
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
-import { Delete } from '@element-plus/icons-vue';
+import { Delete, Expand } from '@element-plus/icons-vue';
 
 const props = defineProps({
   name: {
@@ -45,7 +54,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['open', 'remove', 'render']);
+const emit = defineEmits(['remove', 'expand', 'render']);
 
 const canvasRef = ref(null);
 
@@ -129,15 +138,18 @@ onMounted(async () => {
   margin: 0;
 }
 
-.file-card__delete {
+.file-card__actions {
   position: absolute;
   top: 8px;
   right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   opacity: 0;
   transition: opacity 0.2s;
 }
 
-.file-card:hover .file-card__delete {
+.file-card:hover .file-card__actions {
   opacity: 1;
 }
 </style>

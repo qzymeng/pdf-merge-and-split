@@ -14,7 +14,10 @@
     </div>
 
     <div class="page-thumbnail__footer">
-      <span class="page-thumbnail__label">第 {{ pageNum }} 页</span>
+      <span class="page-thumbnail__label">
+        <template v-if="fileName">{{ fileName }}_{{ pageNum }}</template>
+        <template v-else>第 {{ pageNum }} 页</template>
+      </span>
       <el-button
         :type="deleted ? 'success' : 'danger'"
         size="small"
@@ -34,6 +37,10 @@ const props = defineProps({
   pageNum: {
     type: Number,
     required: true
+  },
+  fileName: {
+    type: String,
+    default: ''
   },
   deleted: {
     type: Boolean,
@@ -98,5 +105,10 @@ onMounted(async () => {
 .page-thumbnail__label {
   font-size: 12px;
   color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  margin-right: 8px;
 }
 </style>

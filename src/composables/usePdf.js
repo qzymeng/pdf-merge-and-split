@@ -8,40 +8,35 @@ import {
   getPdfInfo,
   renderPageToCanvas,
   createNewPdf,
-  downloadPdf,
-  clearPdfCache
+  downloadPdf
 } from '../services/pdfService';
 
 export function usePdf() {
-  // 文件列表：每个文件包含bytes、页数、名称等信息
+  // 文件列表
   const files = ref([]);
-  // 当前正在编辑的文件索引
-  const activeFileIndex = ref(-1);
   const loading = ref(false);
   const error = ref(null);
 
-  // 当前编辑的文件信息
-  const activeFile = computed(() =>
-    activeFileIndex.value >= 0 ? files.value[activeFileIndex.value] : null
-  );
-
-  // 当前文件的页面信息
-  const pages = computed(() => activeFile.value?.pages || []);
-
-  // 当前文件的pdfBytes
-  const pdfBytes = computed(() => activeFile.value?.bytes || null);
-
-  // 计算属性：保留的页面索引（使用原始索引，按当前顺序排列）
-  const keptIndices = computed(() =>
-    pages.value
-      .filter(p => !p.isDeleted)
-      .map(p => p.originalIndex)
-  );
+  // 计算属性：所有未删除的页面（按文件顺序）
+  const allPages = computed(() => {
+    const pages = [];
+    files.value.forEach(file => {
+      file.pages.forEach(page => {
+        if (!page.isDeleted) {
+          pages.push({
+            fileId: file.id,
+            fileName: file.name,
+            originalIndex: page.originalIndex,
+            pageNum: page.pageNum
+          });
+        }
+      });
+    });
+    return pages;
+  });
 
   // 计算属性：是否可以导出
-  const canExport = computed(() =>
-    pdfBytes.value && keptIndices.value.length > 0
-  );
+  const canExport = computed(() => allPages.value.length > 0);
 
   /**
    * 添加PDF文件
@@ -54,20 +49,20 @@ export function usePdf() {
     try {
       const bytes = await loadPdfFile(file);
       const info = await getPdfInfo(bytes);
+      const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-      const fileData = {
-        name: file.name,
+      files.value.push({
+        id: fileId,
+        name: file.name.replace(/\.pdf$/i, ''),
         bytes,
         numPages: info.numPages,
+        isExpanded: false,
         pages: Array.from({ length: info.numPages }, (_, i) => ({
-          originalIndex: i,  // 原始PDF中的页面索引，用于导出
-          pageIndex: i,      // 当前排序后的索引
-          pageNum: i + 1,    // 显示用的页码
+          originalIndex: i,
+          pageNum: i + 1,
           isDeleted: false
         }))
-      };
-
-      files.value.push(fileData);
+      });
     } catch (e) {
       error.value = 'PDF加载失败: ' + e.message;
       console.error(e);
@@ -77,57 +72,61 @@ export function usePdf() {
   }
 
   /**
-   * 打开文件进行编辑
-   * @param {number} index - 文件索引
+   * 切换文件展开/堆叠状态
+   * @param {string} fileId - 文件ID
    */
-  function openFile(index) {
-    activeFileIndex.value = index;
-  }
-
-  /**
-   * 关闭编辑，返回文件列表
-   */
-  function closeFile() {
-    activeFileIndex.value = -1;
-    clearPdfCache();
+  function toggleExpand(fileId) {
+    const file = files.value.find(f => f.id === fileId);
+    if (file) {
+      file.isExpanded = !file.isExpanded;
+    }
   }
 
   /**
    * 删除文件
-   * @param {number} index - 文件索引
+   * @param {string} fileId - 文件ID
    */
-  function removeFile(index) {
-    files.value.splice(index, 1);
-    if (activeFileIndex.value === index) {
-      activeFileIndex.value = -1;
-    } else if (activeFileIndex.value > index) {
-      activeFileIndex.value--;
+  function removeFile(fileId) {
+    files.value = files.value.filter(f => f.id !== fileId);
+  }
+
+  /**
+   * 切换页面删除状态
+   * @param {string} fileId - 文件ID
+   * @param {number} pageIndex - 页面在文件中的索引
+   */
+  function toggleDelete(fileId, pageIndex) {
+    const file = files.value.find(f => f.id === fileId);
+    if (file && file.pages[pageIndex]) {
+      file.pages[pageIndex].isDeleted = !file.pages[pageIndex].isDeleted;
     }
   }
 
   /**
    * 渲染页面到Canvas
+   * @param {string} fileId - 文件ID
    * @param {number} pageNum - 页码（从1开始）
    * @param {HTMLCanvasElement} canvas - Canvas元素
    * @param {number} scale - 缩放比例
    */
-  async function renderPage(pageNum, canvas, scale = 0.3) {
-    if (!pdfBytes.value || !canvas) return;
+  async function renderPage(fileId, pageNum, canvas, scale = 0.3) {
+    const file = files.value.find(f => f.id === fileId);
+    if (!file || !canvas) return;
     try {
-      await renderPageToCanvas(pdfBytes.value, pageNum, canvas, scale);
+      await renderPageToCanvas(file.bytes, pageNum, canvas, scale);
     } catch (e) {
       console.error('页面渲染失败:', pageNum, e);
     }
   }
 
   /**
-   * 渲染指定文件的首页（用于卡片封面）
-   * @param {number} fileIndex - 文件索引
+   * 渲染文件封面（第一页）
+   * @param {string} fileId - 文件ID
    * @param {HTMLCanvasElement} canvas - Canvas元素
    * @param {number} scale - 缩放比例
    */
-  async function renderFileCover(fileIndex, canvas, scale = 0.2) {
-    const file = files.value[fileIndex];
+  async function renderFileCover(fileId, canvas, scale = 0.2) {
+    const file = files.value.find(f => f.id === fileId);
     if (!file || !canvas) return;
     try {
       await renderPageToCanvas(file.bytes, 1, canvas, scale);
@@ -137,44 +136,67 @@ export function usePdf() {
   }
 
   /**
-   * 切换页面删除状态
-   * @param {number} index - 页面在数组中的索引
+   * 重新排序展开的页面
+   * @param {Array} reorderedItems - 重新排序后的项目列表
    */
-  function toggleDelete(index) {
-    if (pages.value[index]) {
-      pages.value[index].isDeleted = !pages.value[index].isDeleted;
-    }
+  function reorderPages(reorderedItems) {
+    // 按文件分组，更新每个文件的页面顺序
+    const pagesByFile = {};
+
+    reorderedItems.forEach(item => {
+      if (item.type === 'page') {
+        if (!pagesByFile[item.fileId]) {
+          pagesByFile[item.fileId] = [];
+        }
+        const file = files.value.find(f => f.id === item.fileId);
+        if (file) {
+          const originalPage = file.pages.find(p => p.originalIndex === item.originalIndex);
+          if (originalPage) {
+            pagesByFile[item.fileId].push({ ...originalPage });
+          }
+        }
+      }
+    });
+
+    // 更新每个文件的页面顺序和页码
+    Object.keys(pagesByFile).forEach(fileId => {
+      const file = files.value.find(f => f.id === fileId);
+      if (file) {
+        file.pages = pagesByFile[fileId].map((page, i) => ({
+          ...page,
+          pageNum: i + 1
+        }));
+      }
+    });
   }
 
   /**
-   * 更新页面顺序（拖拽排序后调用）
-   * @param {Array} newPages - 新的页面数组
-   */
-  function updatePageOrder(newPages) {
-    if (activeFile.value) {
-      // 更新 pageNum 为新的顺序，保留 originalIndex
-      const updatedPages = newPages.map((page, i) => ({
-        ...page,
-        pageIndex: i,
-        pageNum: i + 1
-      }));
-      activeFile.value.pages = updatedPages;
-    }
-  }
-
-  /**
-   * 导出编辑后的PDF
+   * 导出合并后的PDF
    * @param {string} filename - 输出文件名
    */
-  async function exportPdf(filename) {
+  async function exportPdf(filename = 'merged_output.pdf') {
     if (!canExport.value) return;
 
     loading.value = true;
     error.value = null;
 
     try {
-      const newBytes = await createNewPdf(pdfBytes.value, keptIndices.value);
-      downloadPdf(newBytes, filename || activeFile.value?.name || 'edited.pdf');
+      const mergedPdf = await (await import('pdf-lib')).PDFDocument.create();
+
+      for (const file of files.value) {
+        const keptIndices = file.pages
+          .filter(p => !p.isDeleted)
+          .map(p => p.originalIndex);
+
+        if (keptIndices.length > 0) {
+          const srcDoc = await (await import('pdf-lib')).PDFDocument.load(file.bytes);
+          const copiedPages = await mergedPdf.copyPages(srcDoc, keptIndices);
+          copiedPages.forEach(page => mergedPdf.addPage(page));
+        }
+      }
+
+      const pdfBytes = await mergedPdf.save();
+      downloadPdf(pdfBytes, filename);
     } catch (e) {
       error.value = '导出失败: ' + e.message;
       console.error(e);
@@ -186,24 +208,19 @@ export function usePdf() {
   return {
     // 状态
     files,
-    activeFileIndex,
-    activeFile,
-    pages,
-    pdfBytes,
     loading,
     error,
-    keptIndices,
+    allPages,
     canExport,
 
     // 方法
     addFile,
-    openFile,
-    closeFile,
+    toggleExpand,
     removeFile,
+    toggleDelete,
     renderPage,
     renderFileCover,
-    toggleDelete,
-    updatePageOrder,
+    reorderPages,
     exportPdf
   };
 }
