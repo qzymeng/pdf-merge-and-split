@@ -62,7 +62,7 @@
           <!-- 统一的可拖拽列表 -->
           <draggable
             v-model="displayItems"
-            item-key="key"
+            item-key="id"
             class="pdf-editor__grid"
             ghost-class="sortable-ghost"
             chosen-class="sortable-chosen"
@@ -72,30 +72,30 @@
           >
             <template #item="{ element }">
               <div class="grid-item">
-                <!-- 堆叠卡片 -->
+                <!-- 多页文件：堆叠卡片 -->
                 <FileCard
-                  v-if="element.type === 'file'"
+                  v-if="element.numPages > 1"
                   :name="element.name"
                   :num-pages="element.numPages"
-                  :selected="isSelected(element.fileId)"
-                  @select="toggleSelect(element.fileId)"
-                  @expand="toggleExpand(element.fileId)"
-                  @view="openFileDetail(element.fileId)"
-                  @remove="removeFile(element.fileId)"
-                  @render="(canvas) => renderFileCover(element.fileId, canvas)"
+                  :selected="isSelected(element.id)"
+                  @select="toggleSelect(element.id)"
+                  @expand="toggleExpand(element.id)"
+                  @view="openFileDetail(element.id)"
+                  @remove="removeFile(element.id)"
+                  @render="(canvas) => renderFileCover(element.id, canvas)"
                 />
 
-                <!-- 展开的页面 -->
+                <!-- 单页文件：页面缩略图 -->
                 <PageThumbnail
-                  v-else-if="element.type === 'page'"
-                  :page-num="element.originalIndex + 1"
-                  :file-name="element.fileName"
-                  :deleted="element.isDeleted"
-                  :selected="isSelected(element.fileId, element.pageIndex)"
-                  @toggle-delete="togglePageDelete(element.fileId, element.pageIndex)"
-                  @render="(canvas) => renderPage(element.fileId, element.originalIndex + 1, canvas)"
-                  @preview="openPreview(element.fileId, element.originalIndex + 1)"
-                  @click="toggleSelect(element.fileId, element.pageIndex)"
+                  v-else
+                  :page-num="element.pages[0].originalIndex + 1"
+                  :file-name="element.name"
+                  :deleted="element.pages[0].isDeleted"
+                  :selected="isSelected(element.id)"
+                  @toggle-delete="togglePageDelete(element.id, 0)"
+                  @render="(canvas) => renderPage(element.id, element.pages[0].originalIndex + 1, canvas)"
+                  @preview="openPreview(element.id, element.pages[0].originalIndex + 1)"
+                  @click="toggleSelect(element.id)"
                 />
               </div>
             </template>
@@ -189,94 +189,27 @@ const previewPdfBytes = computed(() => {
 });
 
 /**
- * 计算显示列表：堆叠卡片 + 展开的页面（扁平化）
+ * 计算显示列表：每个文件作为一个 item
  */
 const displayItems = computed({
   get() {
-    const items = [];
-
-    files.value.forEach(file => {
-      if (file.isExpanded) {
-        // 展开状态：添加所有页面
-        file.pages.forEach((page, index) => {
-          items.push({
-            type: 'page',
-            key: `page-${file.id}-${page.originalIndex}`,
-            fileId: file.id,
-            fileName: file.name,
-            pageIndex: index,
-            originalIndex: page.originalIndex,
-            isDeleted: page.isDeleted
-          });
-        });
-      } else {
-        // 堆叠状态：添加文件卡片
-        items.push({
-          type: 'file',
-          key: `file-${file.id}`,
-          fileId: file.id,
-          name: file.name,
-          numPages: file.numPages
-        });
-      }
-    });
-
-    return items;
+    return files.value.map(file => ({
+      id: file.id,
+      name: file.name,
+      numPages: file.numPages,
+      bytes: file.bytes,
+      pages: file.pages
+    }));
   },
   set(newItems) {
-    // 拖拽结束后，根据新的顺序更新文件和页面
-    const newFiles = [];
-    const pagesByFile = {};
-
-    newItems.forEach(item => {
-      if (item.type === 'file') {
-        // 保持文件的原始数据
-        const originalFile = files.value.find(f => f.id === item.fileId);
-        if (originalFile) {
-          newFiles.push(originalFile);
-        }
-      } else if (item.type === 'page') {
-        // 收集页面，按文件分组
-        if (!pagesByFile[item.fileId]) {
-          pagesByFile[item.fileId] = [];
-        }
-        const originalFile = files.value.find(f => f.id === item.fileId);
-        if (originalFile) {
-          const originalPage = originalFile.pages.find(p => p.originalIndex === item.originalIndex);
-          if (originalPage) {
-            pagesByFile[item.fileId].push({ ...originalPage });
-          }
-        }
-      }
-    });
-
-    // 更新文件顺序
-    // 注意：这里需要保留所有文件，包括展开的文件
-    const expandedFileIds = new Set(Object.keys(pagesByFile));
+    // 直接按新顺序更新文件列表
     const orderedFiles = [];
-
-    // 先添加堆叠的文件
-    newFiles.forEach(f => {
-      if (!expandedFileIds.has(f.id)) {
-        orderedFiles.push(f);
-      }
-    });
-
-    // 再添加展开的文件（保持原顺序）
-    files.value.forEach(f => {
-      if (expandedFileIds.has(f.id)) {
-        orderedFiles.push(f);
-      }
-    });
-
-    // 更新展开文件的页面顺序
-    Object.keys(pagesByFile).forEach(fileId => {
-      const file = orderedFiles.find(f => f.id === fileId);
+    newItems.forEach(item => {
+      const file = files.value.find(f => f.id === item.id);
       if (file) {
-        file.pages = pagesByFile[fileId];
+        orderedFiles.push(file);
       }
     });
-
     files.value = orderedFiles;
   }
 });

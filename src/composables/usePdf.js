@@ -64,16 +64,33 @@ export function usePdf() {
   }
 
   /**
-   * 切换文件展开/堆叠状态
+   * 展开文件：将多页文件拆分成多个单页文件
    */
   function toggleExpand(fileId) {
-    const file = files.value.find(f => f.id === fileId);
-    if (file) {
-      file.isExpanded = !file.isExpanded;
-      if (file.isExpanded) {
-        clearSelectionForFile(fileId);
-      }
-    }
+    const fileIndex = files.value.findIndex(f => f.id === fileId);
+    if (fileIndex === -1) return;
+
+    const file = files.value[fileIndex];
+    if (file.numPages <= 1) return;
+
+    // 创建单页文件列表
+    const singlePageFiles = file.pages
+      .filter(page => !page.isDeleted)
+      .map(page => ({
+        id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        name: `${file.name}_${page.pageNum}`,
+        bytes: file.bytes,
+        numPages: 1,
+        pages: [{
+          originalIndex: page.originalIndex,
+          pageNum: 1,
+          isDeleted: false
+        }]
+      }));
+
+    // 替换原文件为拆分后的单页文件
+    files.value.splice(fileIndex, 1, ...singlePageFiles);
+    clearSelectionForFile(fileId);
   }
 
   /**
