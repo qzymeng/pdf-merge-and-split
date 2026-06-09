@@ -7,7 +7,7 @@
   <div
     class="file-card"
     :class="{ 'is-selected': selected }"
-    @click="$emit('select')"
+    @click="$emit('select', $event)"
   >
     <!-- 堆叠效果 -->
     <div class="file-card__stack">

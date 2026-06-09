@@ -68,6 +68,7 @@
             chosen-class="sortable-chosen"
             drag-class="sortable-drag"
             :animation="200"
+            @start="handleDragStart"
             @end="handleDragEnd"
           >
             <template #item="{ element }">
@@ -78,7 +79,7 @@
                   :name="element.name"
                   :num-pages="element.numPages"
                   :selected="isSelected(element.id)"
-                  @select="toggleSelect(element.id)"
+                  @select="(event) => handleFileClick(element.id, event)"
                   @expand="toggleExpand(element.id)"
                   @view="openFileDetail(element.id)"
                   @remove="removeFile(element.id)"
@@ -95,7 +96,7 @@
                   @toggle-delete="togglePageDelete(element.id, 0)"
                   @render="(canvas) => renderPage(element.id, element.pages[0].originalIndex + 1, canvas)"
                   @preview="openPreview(element.id, element.pages[0].originalIndex + 1)"
-                  @click="toggleSelect(element.id)"
+                  @click="handleFileClick(element.id, $event)"
                 />
               </div>
             </template>
@@ -166,6 +167,8 @@ const {
   toggleSelect,
   isSelected,
   clearSelection,
+  selectAll,
+  selectRange,
   mergeFiles,
   togglePageDelete,
   renderPage,
@@ -182,6 +185,16 @@ const isDragover = ref(false);
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewFileId = ref(null);
+
+// 拖拽状态
+const dragState = ref({
+  isDragging: false,
+  draggedId: null,
+  isDraggedSelected: false
+});
+
+// 最后点击的文件ID，用于范围选择
+const lastClickedFileId = ref(null);
 
 const previewPdfBytes = computed(() => {
   const file = files.value.find(f => f.id === previewFileId.value);
@@ -202,15 +215,65 @@ const displayItems = computed({
     }));
   },
   set(newItems) {
-    // 直接按新顺序更新文件列表
-    const orderedFiles = [];
-    newItems.forEach(item => {
-      const file = files.value.find(f => f.id === item.id);
-      if (file) {
-        orderedFiles.push(file);
+    // 如果拖拽的是选中项，将所有选中项一起移动
+    if (dragState.value.isDraggedSelected && dragState.value.isDragging) {
+      const draggedId = dragState.value.draggedId;
+      const selectedIds = new Set();
+      selectedItems.value.forEach(key => {
+        if (key.startsWith('file:')) {
+          selectedIds.add(key.replace('file:', ''));
+        }
+      });
+
+      // 找到拖拽目标位置
+      const targetIndex = newItems.findIndex(item => item.id === draggedId);
+      if (targetIndex === -1) return;
+
+      // 分离选中项和非选中项
+      const selectedItemsList = [];
+      const otherItems = [];
+      newItems.forEach(item => {
+        if (selectedIds.has(item.id)) {
+          selectedItemsList.push(item);
+        } else {
+          otherItems.push(item);
+        }
+      });
+
+      // 将选中项插入到目标位置
+      const result = [];
+      let inserted = false;
+      for (let i = 0; i < otherItems.length; i++) {
+        if (!inserted && i >= targetIndex) {
+          selectedItemsList.forEach(item => result.push(item));
+          inserted = true;
+        }
+        result.push(otherItems[i]);
       }
-    });
-    files.value = orderedFiles;
+      if (!inserted) {
+        selectedItemsList.forEach(item => result.push(item));
+      }
+
+      // 按新顺序更新文件列表
+      const orderedFiles = [];
+      result.forEach(item => {
+        const file = files.value.find(f => f.id === item.id);
+        if (file) {
+          orderedFiles.push(file);
+        }
+      });
+      files.value = orderedFiles;
+    } else {
+      // 普通拖拽，直接按新顺序更新文件列表
+      const orderedFiles = [];
+      newItems.forEach(item => {
+        const file = files.value.find(f => f.id === item.id);
+        if (file) {
+          orderedFiles.push(file);
+        }
+      });
+      files.value = orderedFiles;
+    }
   }
 });
 
@@ -257,8 +320,21 @@ async function handleFileChange(e) {
   e.target.value = '';
 }
 
+function handleDragStart(evt) {
+  const draggedId = displayItems.value[evt.oldIndex]?.id;
+  dragState.value = {
+    isDragging: true,
+    draggedId,
+    isDraggedSelected: selectedItems.value.has(`file:${draggedId}`)
+  };
+}
+
 function handleDragEnd() {
-  // 拖拽结束后的处理已在 displayItems setter 中完成
+  dragState.value = {
+    isDragging: false,
+    draggedId: null,
+    isDraggedSelected: false
+  };
 }
 
 function openPreview(fileId, pageNum) {
@@ -277,14 +353,34 @@ function preventDragDefaults(e) {
   }
 }
 
+function handleKeyDown(e) {
+  // Ctrl+A 全选
+  if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+    e.preventDefault();
+    selectAll();
+  }
+}
+
+function handleFileClick(fileId, event) {
+  // Shift+点击：范围选择
+  if (event.shiftKey && lastClickedFileId.value) {
+    selectRange(lastClickedFileId.value, fileId);
+  } else {
+    toggleSelect(fileId);
+  }
+  lastClickedFileId.value = fileId;
+}
+
 onMounted(() => {
   window.addEventListener('dragover', preventDragDefaults);
   window.addEventListener('drop', preventDragDefaults);
+  window.addEventListener('keydown', handleKeyDown);
 });
 
 onUnmounted(() => {
   window.removeEventListener('dragover', preventDragDefaults);
   window.removeEventListener('drop', preventDragDefaults);
+  window.removeEventListener('keydown', handleKeyDown);
 });
 </script>
 
@@ -302,6 +398,16 @@ onUnmounted(() => {
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid #ebeef5;
+  position: sticky;
+  top: 0;
+  background-color: #fff;
+  z-index: 10;
+  padding-top: 16px;
+  margin-top: -20px;
+  padding-left: 20px;
+  padding-right: 20px;
+  margin-left: -20px;
+  margin-right: -20px;
 }
 
 .pdf-editor__header h1 {

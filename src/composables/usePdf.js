@@ -147,6 +147,35 @@ export function usePdf() {
   }
 
   /**
+   * 全选所有文件
+   */
+  function selectAll() {
+    const newSet = new Set();
+    files.value.forEach(file => {
+      newSet.add(`file:${file.id}`);
+    });
+    selectedItems.value = newSet;
+  }
+
+  /**
+   * 范围选择：从起始文件到结束文件之间的所有文件
+   */
+  function selectRange(startFileId, endFileId) {
+    const startIdx = files.value.findIndex(f => f.id === startFileId);
+    const endIdx = files.value.findIndex(f => f.id === endFileId);
+    if (startIdx === -1 || endIdx === -1) return;
+
+    const from = Math.min(startIdx, endIdx);
+    const to = Math.max(startIdx, endIdx);
+
+    const newSet = new Set(selectedItems.value);
+    for (let i = from; i <= to; i++) {
+      newSet.add(`file:${files.value[i].id}`);
+    }
+    selectedItems.value = newSet;
+  }
+
+  /**
    * 合并选中的项目
    * 合并后原文件删除，新文件位置为第一个参与合并文件的位置
    */
@@ -355,6 +384,8 @@ export function usePdf() {
     toggleSelect,
     isSelected,
     clearSelection,
+    selectAll,
+    selectRange,
     mergeFiles,
     togglePageDelete,
     renderPage,
