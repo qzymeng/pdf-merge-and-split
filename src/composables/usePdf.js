@@ -13,10 +13,23 @@ import {
 } from '../services/pdfService';
 
 export function usePdf() {
-  const pdfBytes = ref(null);
-  const pages = ref([]);
+  // 文件列表：每个文件包含bytes、页数、名称等信息
+  const files = ref([]);
+  // 当前正在编辑的文件索引
+  const activeFileIndex = ref(-1);
   const loading = ref(false);
   const error = ref(null);
+
+  // 当前编辑的文件信息
+  const activeFile = computed(() =>
+    activeFileIndex.value >= 0 ? files.value[activeFileIndex.value] : null
+  );
+
+  // 当前文件的页面信息
+  const pages = computed(() => activeFile.value?.pages || []);
+
+  // 当前文件的pdfBytes
+  const pdfBytes = computed(() => activeFile.value?.bytes || null);
 
   // 计算属性：保留的页面索引
   const keptIndices = computed(() =>
@@ -31,28 +44,63 @@ export function usePdf() {
   );
 
   /**
-   * 加载PDF文件
+   * 添加PDF文件
    * @param {File} file - PDF文件对象
    */
-  async function loadPdf(file) {
+  async function addFile(file) {
     loading.value = true;
     error.value = null;
 
     try {
-      pdfBytes.value = await loadPdfFile(file);
-      const info = await getPdfInfo(pdfBytes.value);
+      const bytes = await loadPdfFile(file);
+      const info = await getPdfInfo(bytes);
 
-      // 初始化页面状态
-      pages.value = Array.from({ length: info.numPages }, (_, i) => ({
-        pageIndex: i,
-        pageNum: i + 1,
-        isDeleted: false
-      }));
+      const fileData = {
+        name: file.name,
+        bytes,
+        numPages: info.numPages,
+        pages: Array.from({ length: info.numPages }, (_, i) => ({
+          pageIndex: i,
+          pageNum: i + 1,
+          isDeleted: false
+        }))
+      };
+
+      files.value.push(fileData);
     } catch (e) {
       error.value = 'PDF加载失败: ' + e.message;
       console.error(e);
     } finally {
       loading.value = false;
+    }
+  }
+
+  /**
+   * 打开文件进行编辑
+   * @param {number} index - 文件索引
+   */
+  function openFile(index) {
+    activeFileIndex.value = index;
+  }
+
+  /**
+   * 关闭编辑，返回文件列表
+   */
+  function closeFile() {
+    activeFileIndex.value = -1;
+    clearPdfCache();
+  }
+
+  /**
+   * 删除文件
+   * @param {number} index - 文件索引
+   */
+  function removeFile(index) {
+    files.value.splice(index, 1);
+    if (activeFileIndex.value === index) {
+      activeFileIndex.value = -1;
+    } else if (activeFileIndex.value > index) {
+      activeFileIndex.value--;
     }
   }
 
@@ -72,6 +120,22 @@ export function usePdf() {
   }
 
   /**
+   * 渲染指定文件的首页（用于卡片封面）
+   * @param {number} fileIndex - 文件索引
+   * @param {HTMLCanvasElement} canvas - Canvas元素
+   * @param {number} scale - 缩放比例
+   */
+  async function renderFileCover(fileIndex, canvas, scale = 0.2) {
+    const file = files.value[fileIndex];
+    if (!file || !canvas) return;
+    try {
+      await renderPageToCanvas(file.bytes, 1, canvas, scale);
+    } catch (e) {
+      console.error('封面渲染失败:', e);
+    }
+  }
+
+  /**
    * 切换页面删除状态
    * @param {number} index - 页面在数组中的索引
    */
@@ -85,7 +149,7 @@ export function usePdf() {
    * 导出编辑后的PDF
    * @param {string} filename - 输出文件名
    */
-  async function exportPdf(filename = 'edited_output.pdf') {
+  async function exportPdf(filename) {
     if (!canExport.value) return;
 
     loading.value = true;
@@ -93,7 +157,7 @@ export function usePdf() {
 
     try {
       const newBytes = await createNewPdf(pdfBytes.value, keptIndices.value);
-      downloadPdf(newBytes, filename);
+      downloadPdf(newBytes, filename || activeFile.value?.name || 'edited.pdf');
     } catch (e) {
       error.value = '导出失败: ' + e.message;
       console.error(e);
@@ -102,30 +166,26 @@ export function usePdf() {
     }
   }
 
-  /**
-   * 重置状态
-   */
-  function reset() {
-    pdfBytes.value = null;
-    pages.value = [];
-    error.value = null;
-    clearPdfCache();
-  }
-
   return {
     // 状态
-    pdfBytes,
+    files,
+    activeFileIndex,
+    activeFile,
     pages,
+    pdfBytes,
     loading,
     error,
     keptIndices,
     canExport,
 
     // 方法
-    loadPdf,
+    addFile,
+    openFile,
+    closeFile,
+    removeFile,
     renderPage,
+    renderFileCover,
     toggleDelete,
-    exportPdf,
-    reset
+    exportPdf
   };
 }
