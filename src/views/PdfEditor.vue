@@ -69,17 +69,24 @@
       </div>
 
       <!-- 页面编辑视图 -->
-      <div v-else class="pdf-editor__grid">
-        <PageThumbnail
-          v-for="(page, index) in pages"
-          :key="page.pageIndex"
-          :page-num="page.pageNum"
-          :deleted="page.isDeleted"
-          @toggle-delete="toggleDelete(index)"
-          @render="(canvas) => renderPage(page.pageNum, canvas)"
-          @preview="openPreview(page.pageNum)"
-        />
-      </div>
+      <draggable
+        v-else-if="activeFile"
+        :list="activeFile.pages"
+        item-key="originalIndex"
+        class="pdf-editor__grid"
+        ghost-class="page-ghost"
+        @change="handleDragChange"
+      >
+        <template #item="{ element, index }">
+          <PageThumbnail
+            :page-num="element.pageNum"
+            :deleted="element.isDeleted"
+            @toggle-delete="toggleDelete(index)"
+            @render="(canvas) => renderPage(element.pageNum, canvas)"
+            @preview="openPreview(element.pageNum)"
+          />
+        </template>
+      </draggable>
 
       <!-- 错误提示 -->
       <el-alert
@@ -104,7 +111,8 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
+import { Loading, Plus, UploadFilled, Rank } from '@element-plus/icons-vue';
+import draggable from 'vuedraggable';
 import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
@@ -126,6 +134,7 @@ const {
   renderPage,
   renderFileCover,
   toggleDelete,
+  updatePageOrder,
   exportPdf
 } = usePdf();
 
@@ -181,6 +190,16 @@ function closePreview() {
 
 function handleExport() {
   exportPdf();
+}
+
+function handleDragChange() {
+  // 列表已由 draggable 自动更新，只需更新页码
+  if (activeFile.value) {
+    activeFile.value.pages.forEach((page, i) => {
+      page.pageIndex = i;
+      page.pageNum = i + 1;
+    });
+  }
 }
 
 // 阻止浏览器默认的拖拽行为
@@ -262,6 +281,11 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 16px;
+}
+
+.page-ghost {
+  opacity: 0.5;
+  border: 2px dashed #409eff;
 }
 
 .add-card {

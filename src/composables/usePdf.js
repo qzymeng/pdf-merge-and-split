@@ -31,11 +31,11 @@ export function usePdf() {
   // 当前文件的pdfBytes
   const pdfBytes = computed(() => activeFile.value?.bytes || null);
 
-  // 计算属性：保留的页面索引
+  // 计算属性：保留的页面索引（使用原始索引，按当前顺序排列）
   const keptIndices = computed(() =>
     pages.value
       .filter(p => !p.isDeleted)
-      .map(p => p.pageIndex)
+      .map(p => p.originalIndex)
   );
 
   // 计算属性：是否可以导出
@@ -60,8 +60,9 @@ export function usePdf() {
         bytes,
         numPages: info.numPages,
         pages: Array.from({ length: info.numPages }, (_, i) => ({
-          pageIndex: i,
-          pageNum: i + 1,
+          originalIndex: i,  // 原始PDF中的页面索引，用于导出
+          pageIndex: i,      // 当前排序后的索引
+          pageNum: i + 1,    // 显示用的页码
           isDeleted: false
         }))
       };
@@ -146,6 +147,22 @@ export function usePdf() {
   }
 
   /**
+   * 更新页面顺序（拖拽排序后调用）
+   * @param {Array} newPages - 新的页面数组
+   */
+  function updatePageOrder(newPages) {
+    if (activeFile.value) {
+      // 更新 pageNum 为新的顺序，保留 originalIndex
+      const updatedPages = newPages.map((page, i) => ({
+        ...page,
+        pageIndex: i,
+        pageNum: i + 1
+      }));
+      activeFile.value.pages = updatedPages;
+    }
+  }
+
+  /**
    * 导出编辑后的PDF
    * @param {string} filename - 输出文件名
    */
@@ -186,6 +203,7 @@ export function usePdf() {
     renderPage,
     renderFileCover,
     toggleDelete,
+    updatePageOrder,
     exportPdf
   };
 }
