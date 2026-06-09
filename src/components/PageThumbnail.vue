@@ -6,16 +6,29 @@
 <template>
   <div
     class="page-thumbnail"
-    :class="{ 'is-deleted': deleted }"
-    @click="$emit('preview')"
+    :class="{ 'is-deleted': deleted, 'is-selected': selected }"
   >
     <div class="page-thumbnail__canvas-wrapper">
       <canvas ref="canvasRef"></canvas>
     </div>
 
+    <!-- 预览按钮 -->
+    <el-button
+      v-if="showPreview"
+      class="page-thumbnail__preview-btn"
+      type="primary"
+      :icon="ZoomIn"
+      circle
+      size="small"
+      @click.stop="$emit('preview')"
+    />
+
     <div class="page-thumbnail__footer">
-      <span class="page-thumbnail__label">
-        <template v-if="fileName">{{ fileName }}_{{ pageNum }}</template>
+      <span class="page-thumbnail__label" :title="`${fileName} 第${pageNum}页`">
+        <template v-if="fileName">
+          <span class="page-thumbnail__name">{{ fileName }}</span>
+          <span class="page-thumbnail__page">{{ pageNum }}</span>
+        </template>
         <template v-else>第 {{ pageNum }} 页</template>
       </span>
       <el-button
@@ -32,6 +45,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
+import { ZoomIn } from '@element-plus/icons-vue';
 
 const props = defineProps({
   pageNum: {
@@ -45,6 +59,14 @@ const props = defineProps({
   deleted: {
     type: Boolean,
     default: false
+  },
+  selected: {
+    type: Boolean,
+    default: false
+  },
+  showPreview: {
+    type: Boolean,
+    default: true
   }
 });
 
@@ -62,22 +84,27 @@ onMounted(async () => {
 
 <style scoped>
 .page-thumbnail {
+  position: relative;
   border: 1px solid #ebeef5;
   border-radius: 4px;
   overflow: hidden;
-  transition: opacity 0.3s, border-color 0.3s;
+  transition: opacity 0.3s, border-color 0.3s, background-color 0.2s;
   background: #fff;
-  cursor: pointer;
+  border: 2px solid transparent;
 }
 
 .page-thumbnail:hover {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  border-color: #409eff;
 }
 
 .page-thumbnail.is-deleted {
   opacity: 0.4;
   border-color: #f56c6c;
+}
+
+.page-thumbnail.is-selected {
+  border-color: #409eff;
+  background-color: #ecf5ff;
 }
 
 .page-thumbnail__canvas-wrapper {
@@ -87,11 +114,24 @@ onMounted(async () => {
   min-height: 120px;
   padding: 8px;
   background: #fafafa;
+  cursor: pointer;
 }
 
 .page-thumbnail__canvas-wrapper canvas {
   max-width: 100%;
   height: auto;
+}
+
+.page-thumbnail__preview-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.page-thumbnail:hover .page-thumbnail__preview-btn {
+  opacity: 1;
 }
 
 .page-thumbnail__footer {
@@ -105,10 +145,28 @@ onMounted(async () => {
 .page-thumbnail__label {
   font-size: 12px;
   color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  margin-right: 8px;
+}
+
+.page-thumbnail__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1;
-  margin-right: 8px;
+  min-width: 0;
+  text-align: right;
+}
+
+.page-thumbnail__page {
+  flex-shrink: 0;
+}
+
+.page-thumbnail__page::before {
+  content: "_";
 }
 </style>

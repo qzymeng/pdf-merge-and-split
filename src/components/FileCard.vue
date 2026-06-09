@@ -4,7 +4,11 @@
   使用场景: 文件列表中的单个文件展示
 -->
 <template>
-  <div class="file-card">
+  <div
+    class="file-card"
+    :class="{ 'is-selected': selected }"
+    @click="$emit('select')"
+  >
     <!-- 堆叠效果 -->
     <div class="file-card__stack">
       <div class="file-card__page file-card__page--back"></div>
@@ -15,12 +19,28 @@
     </div>
 
     <div class="file-card__info">
-      <p class="file-card__name" :title="name">{{ name }}</p>
-      <p class="file-card__meta">{{ numPages }} 页</p>
+      <p class="file-card__name" :title="`${name} (${numPages}页)`">
+        <span class="file-card__name-text">{{ name }}</span>
+        <span class="file-card__name-pages">{{ numPages }}</span>
+      </p>
     </div>
 
     <!-- 操作按钮 -->
     <div class="file-card__actions">
+      <el-button
+        type="success"
+        :icon="Expand"
+        circle
+        size="small"
+        @click.stop="$emit('expand')"
+      />
+      <el-button
+        type="primary"
+        :icon="View"
+        circle
+        size="small"
+        @click.stop="$emit('view')"
+      />
       <el-button
         type="danger"
         :icon="Delete"
@@ -28,20 +48,13 @@
         size="small"
         @click.stop="$emit('remove')"
       />
-      <el-button
-        type="primary"
-        :icon="Expand"
-        circle
-        size="small"
-        @click.stop="$emit('expand')"
-      />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue';
-import { Delete, Expand } from '@element-plus/icons-vue';
+import { ref, onMounted, nextTick, watch } from 'vue';
+import { Delete, View, Expand } from '@element-plus/icons-vue';
 
 const props = defineProps({
   name: {
@@ -51,19 +64,34 @@ const props = defineProps({
   numPages: {
     type: Number,
     required: true
+  },
+  selected: {
+    type: Boolean,
+    default: false
   }
 });
 
-const emit = defineEmits(['remove', 'expand', 'render']);
+const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render']);
 
 const canvasRef = ref(null);
 
+// 组件挂载后渲染封面
 onMounted(async () => {
   await nextTick();
+  renderCover();
+});
+
+// 监听 props 变化，重新渲染封面
+watch(() => [props.name, props.numPages], async () => {
+  await nextTick();
+  renderCover();
+});
+
+function renderCover() {
   if (canvasRef.value) {
     emit('render', canvasRef.value);
   }
-});
+}
 </script>
 
 <style scoped>
@@ -71,11 +99,18 @@ onMounted(async () => {
   position: relative;
   cursor: pointer;
   padding: 16px;
-  transition: transform 0.2s;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border: 2px solid transparent;
+  border-radius: 8px;
 }
 
 .file-card:hover {
   transform: translateY(-4px);
+}
+
+.file-card.is-selected {
+  border-color: #409eff;
+  background-color: #ecf5ff;
 }
 
 .file-card__stack {
@@ -124,18 +159,35 @@ onMounted(async () => {
 }
 
 .file-card__name {
-  font-size: 14px;
+  font-size: 13px;
   color: #303133;
-  margin: 0 0 4px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.file-card__name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
 }
 
-.file-card__meta {
-  font-size: 12px;
+.file-card__name-pages {
+  flex-shrink: 0;
   color: #909399;
-  margin: 0;
+}
+
+.file-card__name-pages::before {
+  content: "(";
+}
+
+.file-card__name-pages::after {
+  content: ")";
 }
 
 .file-card__actions {
