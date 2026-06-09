@@ -12,6 +12,7 @@
     "element-plus": "^2.14.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.0.227",
+    "sortablejs": "^1.15.7",
     "vue": "^3.5.34",
     "vuedraggable": "^4.1.0"
   },

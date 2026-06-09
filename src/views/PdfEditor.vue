@@ -1,6 +1,6 @@
 <!--
   组件名称: PdfEditor
-  功能摘要: PDF编辑器主页面，支持文件堆叠/展开、选择合并、查看详情
+  功能摘要: PDF编辑器主页面，支持文件堆叠/展开、混合拖拽排序、选择合并
   使用场景: 应用的主视图
 -->
 <template>
@@ -11,11 +11,11 @@
       :file="viewingFile"
       :loading="loading"
       @close="closeFileDetail"
-      @update-pages="handleUpdatePages"
+      @update-pages="(pages) => updatePageOrder(viewingFileId, pages)"
     />
 
     <!-- 主页面 -->
-    <template v-else>
+    <div v-show="!viewingFile">
       <header class="pdf-editor__header">
         <h1>PDF 页面编辑器</h1>
         <div class="pdf-editor__actions">
@@ -45,13 +45,11 @@
       </header>
 
       <main class="pdf-editor__main">
-        <!-- 加载中 -->
         <div v-if="loading" class="pdf-editor__loading">
           <el-icon class="is-loading" :size="32"><Loading /></el-icon>
           <p>处理中...</p>
         </div>
 
-        <!-- 混合网格 -->
         <div
           v-else
           class="pdf-editor__content"
@@ -61,62 +59,68 @@
           @dragleave="handleContentDragLeave"
           @drop="handleContentDrop"
         >
-          <div class="pdf-editor__grid">
-            <template v-for="file in files" :key="file.id">
-              <!-- 展开的页面（独立的单页面） -->
-              <template v-if="file.isExpanded">
-                <PageThumbnail
-                  v-for="(page, index) in file.pages"
-                  :key="`${file.id}-${page.originalIndex}`"
-                  :page-num="page.originalIndex + 1"
-                  :file-name="file.name"
-                  :deleted="page.isDeleted"
-                  :selected="isSelected(file.id, index)"
-                  @toggle-delete="togglePageDeleteForFile(file.id, index)"
-                  @render="(canvas) => renderPage(file.id, page.originalIndex + 1, canvas)"
-                  @preview="openPreview(file.id, page.originalIndex + 1)"
-                  @click="toggleSelect(file.id, index)"
+          <!-- 统一的可拖拽列表 -->
+          <draggable
+            v-model="displayItems"
+            item-key="key"
+            class="pdf-editor__grid"
+            ghost-class="sortable-ghost"
+            chosen-class="sortable-chosen"
+            drag-class="sortable-drag"
+            :animation="200"
+            @end="handleDragEnd"
+          >
+            <template #item="{ element }">
+              <div class="grid-item">
+                <!-- 堆叠卡片 -->
+                <FileCard
+                  v-if="element.type === 'file'"
+                  :name="element.name"
+                  :num-pages="element.numPages"
+                  :selected="isSelected(element.fileId)"
+                  @select="toggleSelect(element.fileId)"
+                  @expand="toggleExpand(element.fileId)"
+                  @view="openFileDetail(element.fileId)"
+                  @remove="removeFile(element.fileId)"
+                  @render="(canvas) => renderFileCover(element.fileId, canvas)"
                 />
-              </template>
 
-              <!-- 堆叠卡片 -->
-              <FileCard
-                v-else
-                :key="`card-${file.id}-${file.updateKey || 0}`"
-                :name="file.name"
-                :num-pages="file.numPages"
-                :selected="isSelected(file.id)"
-                @select="toggleSelect(file.id)"
-                @expand="toggleExpand(file.id)"
-                @view="openFileDetail(file.id)"
-                @remove="removeFile(file.id)"
-                @render="(canvas) => renderFileCover(file.id, canvas)"
-              />
+                <!-- 展开的页面 -->
+                <PageThumbnail
+                  v-else-if="element.type === 'page'"
+                  :page-num="element.originalIndex + 1"
+                  :file-name="element.fileName"
+                  :deleted="element.isDeleted"
+                  :selected="isSelected(element.fileId, element.pageIndex)"
+                  @toggle-delete="togglePageDelete(element.fileId, element.pageIndex)"
+                  @render="(canvas) => renderPage(element.fileId, element.originalIndex + 1, canvas)"
+                  @preview="openPreview(element.fileId, element.originalIndex + 1)"
+                  @click="toggleSelect(element.fileId, element.pageIndex)"
+                />
+              </div>
             </template>
+          </draggable>
 
-            <!-- 添加文件按钮 -->
-            <div class="add-card" @click="triggerFileInput">
-              <input
-                ref="fileInputRef"
-                type="file"
-                accept="application/pdf"
-                multiple
-                class="add-card__input"
-                @change="handleFileChange"
-              />
-              <el-icon :size="48"><Plus /></el-icon>
-              <p>添加PDF文件</p>
-            </div>
+          <!-- 添加文件按钮 -->
+          <div class="add-card" @click="triggerFileInput">
+            <input
+              ref="fileInputRef"
+              type="file"
+              accept="application/pdf"
+              multiple
+              class="add-card__input"
+              @change="handleFileChange"
+            />
+            <el-icon :size="48"><Plus /></el-icon>
+            <p>添加PDF文件</p>
           </div>
         </div>
 
-        <!-- 拖拽提示遮罩 -->
         <div v-if="isDragover" class="drag-overlay">
           <el-icon :size="64"><UploadFilled /></el-icon>
           <p>松开鼠标添加PDF文件</p>
         </div>
 
-        <!-- 错误提示 -->
         <el-alert
           v-if="error"
           :title="error"
@@ -128,20 +132,20 @@
         />
       </main>
 
-      <!-- 预览弹窗 -->
       <PdfPreviewDialog
         :visible="previewVisible"
         :page-num="previewPageNum"
         :pdf-bytes="previewPdfBytes"
         @close="closePreview"
       />
-    </template>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
+import draggable from 'vuedraggable';
 import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
@@ -169,14 +173,12 @@ const {
   updatePageOrder,
   openFileDetail,
   closeFileDetail,
-  exportFile,
   exportAll
 } = usePdf();
 
 const fileInputRef = ref(null);
 const isDragover = ref(false);
 
-// 预览弹窗状态
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewFileId = ref(null);
@@ -184,6 +186,99 @@ const previewFileId = ref(null);
 const previewPdfBytes = computed(() => {
   const file = files.value.find(f => f.id === previewFileId.value);
   return file?.bytes || null;
+});
+
+/**
+ * 计算显示列表：堆叠卡片 + 展开的页面（扁平化）
+ */
+const displayItems = computed({
+  get() {
+    const items = [];
+
+    files.value.forEach(file => {
+      if (file.isExpanded) {
+        // 展开状态：添加所有页面
+        file.pages.forEach((page, index) => {
+          items.push({
+            type: 'page',
+            key: `page-${file.id}-${page.originalIndex}`,
+            fileId: file.id,
+            fileName: file.name,
+            pageIndex: index,
+            originalIndex: page.originalIndex,
+            isDeleted: page.isDeleted
+          });
+        });
+      } else {
+        // 堆叠状态：添加文件卡片
+        items.push({
+          type: 'file',
+          key: `file-${file.id}`,
+          fileId: file.id,
+          name: file.name,
+          numPages: file.numPages
+        });
+      }
+    });
+
+    return items;
+  },
+  set(newItems) {
+    // 拖拽结束后，根据新的顺序更新文件和页面
+    const newFiles = [];
+    const pagesByFile = {};
+
+    newItems.forEach(item => {
+      if (item.type === 'file') {
+        // 保持文件的原始数据
+        const originalFile = files.value.find(f => f.id === item.fileId);
+        if (originalFile) {
+          newFiles.push(originalFile);
+        }
+      } else if (item.type === 'page') {
+        // 收集页面，按文件分组
+        if (!pagesByFile[item.fileId]) {
+          pagesByFile[item.fileId] = [];
+        }
+        const originalFile = files.value.find(f => f.id === item.fileId);
+        if (originalFile) {
+          const originalPage = originalFile.pages.find(p => p.originalIndex === item.originalIndex);
+          if (originalPage) {
+            pagesByFile[item.fileId].push({ ...originalPage });
+          }
+        }
+      }
+    });
+
+    // 更新文件顺序
+    // 注意：这里需要保留所有文件，包括展开的文件
+    const expandedFileIds = new Set(Object.keys(pagesByFile));
+    const orderedFiles = [];
+
+    // 先添加堆叠的文件
+    newFiles.forEach(f => {
+      if (!expandedFileIds.has(f.id)) {
+        orderedFiles.push(f);
+      }
+    });
+
+    // 再添加展开的文件（保持原顺序）
+    files.value.forEach(f => {
+      if (expandedFileIds.has(f.id)) {
+        orderedFiles.push(f);
+      }
+    });
+
+    // 更新展开文件的页面顺序
+    Object.keys(pagesByFile).forEach(fileId => {
+      const file = orderedFiles.find(f => f.id === fileId);
+      if (file) {
+        file.pages = pagesByFile[fileId];
+      }
+    });
+
+    files.value = orderedFiles;
+  }
 });
 
 function triggerFileInput() {
@@ -229,19 +324,8 @@ async function handleFileChange(e) {
   e.target.value = '';
 }
 
-function togglePageDeleteForFile(fileId, pageIndex) {
-  const file = files.value.find(f => f.id === fileId);
-  if (file && file.pages[pageIndex]) {
-    file.pages[pageIndex].isDeleted = !file.pages[pageIndex].isDeleted;
-  }
-}
-
-function handleUpdatePages(newPages) {
-  if (viewingFile.value) {
-    viewingFile.value.pages = newPages;
-    // 增加 updateKey 强制封面重新渲染
-    viewingFile.value.updateKey = (viewingFile.value.updateKey || 0) + 1;
-  }
+function handleDragEnd() {
+  // 拖拽结束后的处理已在 displayItems setter 中完成
 }
 
 function openPreview(fileId, pageNum) {
@@ -254,7 +338,6 @@ function closePreview() {
   previewVisible.value = false;
 }
 
-// 阻止浏览器默认的拖拽行为
 function preventDragDefaults(e) {
   if (e.dataTransfer.types.includes('Files')) {
     e.preventDefault();
@@ -335,6 +418,27 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 20px;
+  margin-bottom: 20px;
+}
+
+.grid-item {
+  min-width: 0;
+}
+
+/* 拖拽样式 */
+.sortable-ghost {
+  opacity: 0.4;
+  border: 2px dashed #409eff !important;
+  border-radius: 4px;
+}
+
+.sortable-chosen {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.sortable-drag {
+  opacity: 0.8;
+  transform: rotate(2deg);
 }
 
 .add-card {

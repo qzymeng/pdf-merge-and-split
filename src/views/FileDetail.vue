@@ -4,7 +4,7 @@
   使用场景: 点击查看详情按钮后进入的页面
 -->
 <template>
-  <div class="file-detail">
+  <div v-if="file" class="file-detail">
     <header class="file-detail__header">
       <div class="file-detail__title">
         <el-button @click="handleBack">
@@ -59,7 +59,7 @@ import { renderPageToCanvas } from '../services/pdfService';
 const props = defineProps({
   file: {
     type: Object,
-    required: true
+    default: () => ({ name: '', bytes: null, numPages: 0, pages: [] })
   },
   loading: {
     type: Boolean,
@@ -70,11 +70,13 @@ const props = defineProps({
 const emit = defineEmits(['close', 'update-pages']);
 
 // 本地页面副本，用于拖拽排序
-const localPages = ref([...props.file.pages]);
+const localPages = ref(props.file ? [...props.file.pages] : []);
 
-// 监听 file.pages 变化
-watch(() => props.file.pages, (newPages) => {
-  localPages.value = [...newPages];
+// 监听 file 变化，更新本地页面
+watch(() => props.file, (newFile) => {
+  if (newFile && newFile.pages) {
+    localPages.value = [...newFile.pages];
+  }
 }, { deep: true });
 
 // 预览弹窗状态

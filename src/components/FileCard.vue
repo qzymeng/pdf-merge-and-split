@@ -53,7 +53,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick, watch } from 'vue';
+import { ref, onMounted, nextTick } from 'vue';
 import { Delete, View, Expand } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -74,24 +74,35 @@ const props = defineProps({
 const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render']);
 
 const canvasRef = ref(null);
+const hasRendered = ref(false);
 
-// 组件挂载后渲染封面
 onMounted(async () => {
   await nextTick();
   renderCover();
 });
 
-// 监听 props 变化，重新渲染封面
-watch(() => [props.name, props.numPages], async () => {
-  await nextTick();
-  renderCover();
-});
-
+/**
+ * 渲染封面，避免重复渲染
+ */
 function renderCover() {
-  if (canvasRef.value) {
+  if (canvasRef.value && !hasRendered.value) {
+    hasRendered.value = true;
     emit('render', canvasRef.value);
   }
 }
+
+/**
+ * 强制重新渲染封面（供外部调用）
+ */
+function refreshCover() {
+  hasRendered.value = false;
+  nextTick(() => {
+    renderCover();
+  });
+}
+
+// 暴露方法供父组件调用
+defineExpose({ refreshCover });
 </script>
 
 <style scoped>
