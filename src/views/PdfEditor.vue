@@ -35,11 +35,11 @@
           </el-button>
           <el-button
             type="primary"
-            :disabled="files.length === 0"
+            :disabled="exportableFileCount === 0"
             :loading="loading"
             @click="exportAll"
           >
-            导出所有PDF
+            导出所有PDF ({{ exportableFileCount }})
           </el-button>
         </div>
       </header>
@@ -195,6 +195,13 @@ const dragState = ref({
 
 // 最后点击的文件ID，用于范围选择
 const lastClickedFileId = ref(null);
+
+// 可导出的文件数量（至少有一页未被删除）
+const exportableFileCount = computed(() => {
+  return files.value.filter(file =>
+    file.pages.some(page => !page.isDeleted)
+  ).length;
+});
 
 const previewPdfBytes = computed(() => {
   const file = files.value.find(f => f.id === previewFileId.value);

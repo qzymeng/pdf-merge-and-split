@@ -363,10 +363,49 @@ export function usePdf() {
 
   /**
    * 导出所有文件
+   * 当文件数量大于3时，压缩成zip文件导出
    */
   async function exportAll() {
-    for (const file of files.value) {
-      await exportFile(file.id);
+    loading.value = true;
+    error.value = null;
+
+    try {
+      if (files.value.length > 3) {
+        // 文件数量大于3，压缩成zip
+        const JSZip = (await import('jszip')).default;
+        const zip = new JSZip();
+
+        for (const file of files.value) {
+          const keptIndices = file.pages
+            .filter(p => !p.isDeleted)
+            .map(p => p.originalIndex);
+
+          if (keptIndices.length > 0) {
+            const newBytes = await createNewPdf(file.bytes, keptIndices);
+            zip.file(`${file.name}.pdf`, newBytes);
+          }
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'PDF文件.zip';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      } else {
+        // 文件数量小于等于3，逐个下载
+        for (const file of files.value) {
+          await exportFile(file.id);
+        }
+      }
+    } catch (e) {
+      error.value = '导出失败: ' + e.message;
+      console.error(e);
+    } finally {
+      loading.value = false;
     }
   }
 
