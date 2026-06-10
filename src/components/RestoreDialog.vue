@@ -1,0 +1,182 @@
+<!--
+  组件名称: RestoreDialog
+  功能摘要: 恢复缺失文件的弹窗，显示缺失文件列表，支持上传和拖拽恢复
+  使用场景: 有缺失文件时，点击"恢复文件"按钮打开
+-->
+<template>
+  <el-dialog
+    :model-value="visible"
+    title="恢复缺失文件"
+    width="500px"
+    :close-on-click-modal="false"
+    @close="$emit('close')"
+  >
+    <div class="restore-dialog">
+      <!-- 缺失文件列表 -->
+      <div class="restore-dialog__list">
+        <div
+          v-for="file in missingFiles"
+          :key="file.id"
+          class="restore-dialog__item"
+          :class="{ 'is-restored': !file.missing }"
+        >
+          <div class="restore-dialog__item-info">
+            <span class="restore-dialog__item-name">{{ file.name }}</span>
+            <span class="restore-dialog__item-meta">{{ file.numPages }} 页</span>
+          </div>
+          <el-tag v-if="file.missing" type="danger" size="small">缺失</el-tag>
+          <el-tag v-else type="success" size="small">已恢复</el-tag>
+        </div>
+      </div>
+
+      <!-- 上传区域 -->
+      <div
+        class="restore-dialog__upload"
+        :class="{ 'is-dragover': isDragover }"
+        @dragenter="handleDragEnter"
+        @dragover="handleDragOver"
+        @dragleave="handleDragLeave"
+        @drop="handleDrop"
+      >
+        <el-icon :size="32"><UploadFilled /></el-icon>
+        <p>将文件拖拽到此处，或</p>
+        <el-button type="primary" @click="triggerInput">选择文件</el-button>
+        <input
+          ref="inputRef"
+          type="file"
+          accept="application/pdf"
+          multiple
+          style="display: none"
+          @change="handleChange"
+        />
+      </div>
+    </div>
+
+    <template #footer>
+      <el-button @click="$emit('close')">关闭</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup>
+import { ref } from 'vue';
+import { UploadFilled } from '@element-plus/icons-vue';
+
+const props = defineProps({
+  visible: {
+    type: Boolean,
+    default: false
+  },
+  missingFiles: {
+    type: Array,
+    default: () => []
+  }
+});
+
+const emit = defineEmits(['close', 'restore']);
+
+const inputRef = ref(null);
+const isDragover = ref(false);
+
+function triggerInput() {
+  inputRef.value?.click();
+}
+
+function handleChange(e) {
+  emit('restore', e.target.files);
+  e.target.value = '';
+}
+
+function handleDragEnter(e) {
+  if (e.dataTransfer.types.includes('Files')) {
+    isDragover.value = true;
+  }
+}
+
+function handleDragOver(e) {
+  if (e.dataTransfer.types.includes('Files')) {
+    e.preventDefault();
+  }
+}
+
+function handleDragLeave(e) {
+  if (e.relatedTarget === null || !e.currentTarget.contains(e.relatedTarget)) {
+    isDragover.value = false;
+  }
+}
+
+function handleDrop(e) {
+  isDragover.value = false;
+  e.preventDefault();
+  e.stopPropagation();
+  emit('restore', e.dataTransfer.files);
+}
+</script>
+
+<style scoped>
+.restore-dialog__list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.restore-dialog__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+  margin-bottom: 8px;
+  transition: background-color 0.2s;
+}
+
+.restore-dialog__item.is-restored {
+  background-color: #f0f9eb;
+  border-color: #e1f3d8;
+}
+
+.restore-dialog__item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  margin-right: 12px;
+}
+
+.restore-dialog__item-name {
+  font-size: 14px;
+  color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restore-dialog__item-meta {
+  font-size: 12px;
+  color: #909399;
+}
+
+.restore-dialog__upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border: 2px dashed #dcdfe6;
+  border-radius: 8px;
+  transition: border-color 0.3s, background-color 0.3s;
+  color: #909399;
+}
+
+.restore-dialog__upload.is-dragover {
+  border-color: #409eff;
+  background-color: rgba(64, 158, 255, 0.05);
+}
+
+.restore-dialog__upload p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+</style>

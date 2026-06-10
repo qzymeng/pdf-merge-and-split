@@ -56,6 +56,23 @@
               导出所有PDF ({{ exportableFileCount }})
             </el-button>
           </el-tooltip>
+          <el-tooltip :content="`有 ${missingCount} 个文件缺失，请重新选择文件恢复`" placement="bottom">
+            <el-button
+              v-if="missingCount > 0"
+              type="danger"
+              @click="restoreDialogVisible = true"
+            >
+              恢复文件 ({{ missingCount }})
+            </el-button>
+          </el-tooltip>
+          <el-tooltip content="清除缺失文件的记录" placement="bottom">
+            <el-button
+              v-if="missingCount > 0"
+              @click="removeMissing"
+            >
+              清除缺失
+            </el-button>
+          </el-tooltip>
         </div>
       </header>
 
@@ -95,9 +112,10 @@
                   :name="element.name"
                   :num-pages="element.numPages"
                   :selected="isSelected(element.id)"
+                  :missing="element.missing"
                   @select="(event) => handleFileClick(element.id, event)"
-                  @expand="toggleExpand(element.id)"
-                  @view="openFileDetail(element.id)"
+                  @expand="!element.missing && toggleExpand(element.id)"
+                  @view="!element.missing && openFileDetail(element.id)"
                   @remove="removeFile(element.id)"
                   @render="(canvas) => renderFileCover(element.id, canvas)"
                   @rename="(newName) => renameFile(element.id, newName)"
@@ -111,9 +129,10 @@
                   :file-name="element.name"
                   :deleted="element.pages[0].isDeleted"
                   :selected="isSelected(element.id)"
-                  @toggle-delete="togglePageDelete(element.id, 0)"
+                  :missing="element.missing"
+                  @toggle-delete="!element.missing && togglePageDelete(element.id, 0)"
                   @render="(canvas) => renderPage(element.id, element.pages[0].originalIndex + 1, canvas)"
-                  @preview="openPreview(element.id, element.pages[0].originalIndex + 1)"
+                  @preview="!element.missing && openPreview(element.id, element.pages[0].originalIndex + 1)"
                   @click="handleFileClick(element.id, $event)"
                   @rename="(newName) => renameFile(element.id, newName)"
                   @editing-change="handleEditingChange"
@@ -160,6 +179,13 @@
         :pdf-bytes="previewPdfBytes"
         @close="closePreview"
       />
+
+      <RestoreDialog
+        :visible="restoreDialogVisible"
+        :missing-files="files.filter(f => f.missing)"
+        @close="restoreDialogVisible = false"
+        @restore="restoreFiles"
+      />
     </div>
   </div>
 </template>
@@ -171,6 +197,7 @@ import draggable from 'vuedraggable';
 import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
+import RestoreDialog from '../components/RestoreDialog.vue';
 import FileDetail from './FileDetail.vue';
 import { usePdf } from '../composables/usePdf';
 
@@ -182,6 +209,7 @@ const {
   canMerge,
   viewingFileId,
   viewingFile,
+  missingCount,
   addFile,
   toggleExpand,
   removeFile,
@@ -198,11 +226,15 @@ const {
   renameFile,
   openFileDetail,
   closeFileDetail,
-  exportAll
+  exportAll,
+  initFromStorage,
+  restoreFiles,
+  removeMissing
 } = usePdf();
 
 const fileInputRef = ref(null);
 const isDragover = ref(false);
+const restoreDialogVisible = ref(false);
 
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
@@ -228,7 +260,7 @@ function handleEditingChange(editing) {
 // 可导出的文件数量（至少有一页未被删除）
 const exportableFileCount = computed(() => {
   return files.value.filter(file =>
-    file.pages.some(page => !page.isDeleted)
+    !file.missing && file.pages.some(page => !page.isDeleted)
   ).length;
 });
 
@@ -247,7 +279,8 @@ const displayItems = computed({
       name: file.name,
       numPages: file.numPages,
       bytes: file.bytes,
-      pages: file.pages
+      pages: file.pages,
+      missing: file.missing || false
     }));
   },
   set(newItems) {
@@ -413,6 +446,7 @@ onMounted(() => {
   window.addEventListener('dragover', preventDragDefaults);
   window.addEventListener('drop', preventDragDefaults);
   window.addEventListener('keydown', handleKeyDown);
+  initFromStorage();
 });
 
 onUnmounted(() => {

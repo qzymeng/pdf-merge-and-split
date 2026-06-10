@@ -6,7 +6,7 @@
 <template>
   <div
     class="file-card"
-    :class="{ 'is-selected': selected }"
+    :class="{ 'is-selected': selected, 'is-missing': missing }"
     @click="$emit('select', $event)"
   >
     <!-- 堆叠效果 -->
@@ -15,6 +15,9 @@
       <div class="file-card__page file-card__page--middle"></div>
       <div class="file-card__page file-card__page--front">
         <canvas ref="canvasRef"></canvas>
+        <div v-if="missing" class="file-card__missing">
+          <span>文件缺失</span>
+        </div>
       </div>
     </div>
 
@@ -85,6 +88,10 @@ const props = defineProps({
     required: true
   },
   selected: {
+    type: Boolean,
+    default: false
+  },
+  missing: {
     type: Boolean,
     default: false
   }
@@ -178,6 +185,26 @@ defineExpose({ refreshCover });
 .file-card.is-selected {
   border-color: #409eff;
   background-color: #ecf5ff;
+}
+
+.file-card.is-missing {
+  opacity: 0.6;
+  border-color: #f56c6c;
+}
+
+.file-card__missing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 14px;
+  border-radius: 4px;
 }
 
 .file-card__stack {

@@ -2,7 +2,7 @@
  * PDF处理组合式函数
  * 职责：连接pdfService和Vue组件，管理PDF状态
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import {
   loadPdfFile,
   getPdfInfo,
@@ -10,6 +10,7 @@ import {
   createNewPdf,
   downloadPdf
 } from '../services/pdfService';
+import { saveMetadata, loadMetadata, createFingerprint } from '../utils/persistence';
 
 export function usePdf() {
   // 文件列表
@@ -28,33 +29,59 @@ export function usePdf() {
     viewingFileId.value ? files.value.find(f => f.id === viewingFileId.value) : null
   );
 
+  // 缺失文件数量
+  const missingCount = computed(() =>
+    files.value.filter(f => f.missing).length
+  );
+
+  // 是否正在恢复文件，防止 watch 重复保存
+  let restoringFiles = false;
+
   // 计算属性：是否可以合并
   const canMerge = computed(() => selectedItems.value.size >= 2);
 
   /**
-   * 添加PDF文件
+   * 添加PDF文件，如果匹配缺失文件则自动恢复
    */
   async function addFile(file) {
     loading.value = true;
     error.value = null;
 
     try {
+      const fp = createFingerprint(file);
+      // 检查是否匹配缺失文件
+      const missingMatch = files.value.find(f =>
+        f.missing &&
+        f.fingerprint &&
+        f.fingerprint.name === fp.name &&
+        f.fingerprint.size === fp.size
+      );
+
       const bytes = await loadPdfFile(file);
       const info = await getPdfInfo(bytes);
-      const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-      files.value.push({
-        id: fileId,
-        name: file.name.replace(/\.pdf$/i, ''),
-        bytes,
-        numPages: info.numPages,
-        isExpanded: false,
-        pages: Array.from({ length: info.numPages }, (_, i) => ({
-          originalIndex: i,
-          pageNum: i + 1,
-          isDeleted: false
-        }))
-      });
+      if (missingMatch) {
+        // 自动恢复缺失文件
+        missingMatch.bytes = bytes;
+        missingMatch.numPages = info.numPages;
+        missingMatch.missing = false;
+        missingMatch.fingerprint.lastModified = fp.lastModified;
+      } else {
+        // 新增文件
+        const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        files.value.push({
+          id: fileId,
+          name: file.name.replace(/\.pdf$/i, ''),
+          bytes,
+          numPages: info.numPages,
+          fingerprint: fp,
+          pages: Array.from({ length: info.numPages }, (_, i) => ({
+            originalIndex: i,
+            pageNum: i + 1,
+            isDeleted: false
+          }))
+        });
+      }
     } catch (e) {
       error.value = 'PDF加载失败: ' + e.message;
       console.error(e);
@@ -181,6 +208,19 @@ export function usePdf() {
    */
   async function mergeFiles() {
     if (!canMerge.value) return;
+
+    // 检查是否有缺失文件被选中
+    const selectedFileIds = new Set();
+    selectedItems.value.forEach(key => {
+      if (key.startsWith('file:')) {
+        selectedFileIds.add(key.replace('file:', ''));
+      }
+    });
+    const hasMissing = files.value.some(f => selectedFileIds.has(f.id) && f.missing);
+    if (hasMissing) {
+      error.value = '选中包含缺失文件，请先恢复文件再合并';
+      return;
+    }
 
     loading.value = true;
     error.value = null;
@@ -425,6 +465,88 @@ export function usePdf() {
     }
   }
 
+  /**
+   * 从 localStorage 恢复元数据，文件标记为缺失
+   */
+  function initFromStorage() {
+    const metadata = loadMetadata();
+    if (!metadata || !metadata.files.length) return;
+
+    restoringFiles = true;
+    files.value = metadata.files.map(item => ({
+      id: item.id,
+      name: item.name,
+      bytes: null,
+      numPages: item.numPages,
+      fingerprint: item.fingerprint || null,
+      missing: true,
+      pages: item.pages.map(p => ({
+        originalIndex: p.originalIndex,
+        pageNum: p.pageNum,
+        isDeleted: p.isDeleted || false
+      }))
+    }));
+    restoringFiles = false;
+  }
+
+  /**
+   * 用户重新选择文件，恢复匹配的缺失文件
+   * @param {FileList} fileList - 用户选择的文件列表
+   */
+  async function restoreFiles(fileList) {
+    restoringFiles = true;
+    loading.value = true;
+    error.value = null;
+
+    try {
+      for (const file of fileList) {
+        const fp = createFingerprint(file);
+        const match = files.value.find(f =>
+          f.missing &&
+          f.fingerprint &&
+          f.fingerprint.name === fp.name &&
+          f.fingerprint.size === fp.size
+        );
+
+        if (match) {
+          const bytes = await loadPdfFile(file);
+          const info = await getPdfInfo(bytes);
+          match.bytes = bytes;
+          match.numPages = info.numPages;
+          match.missing = false;
+          // 补充 fingerprint 的 lastModified（之前可能没有）
+          match.fingerprint.lastModified = fp.lastModified;
+        }
+      }
+
+      // 清除已全部恢复的缺失状态
+      const allRestored = files.value.every(f => !f.missing);
+      if (allRestored) {
+        files.value.forEach(f => delete f.missing);
+      }
+    } catch (e) {
+      error.value = '恢复文件失败: ' + e.message;
+      console.error(e);
+    } finally {
+      loading.value = false;
+      restoringFiles = false;
+    }
+  }
+
+  /**
+   * 清除已删除的文件记录（从持久化中移除）
+   */
+  function removeMissing() {
+    files.value = files.value.filter(f => !f.missing);
+  }
+
+  // 文件变化时自动保存元数据
+  watch(files, () => {
+    if (!restoringFiles) {
+      saveMetadata(files.value);
+    }
+  }, { deep: true });
+
   return {
     files,
     loading,
@@ -433,6 +555,7 @@ export function usePdf() {
     canMerge,
     viewingFileId,
     viewingFile,
+    missingCount,
     addFile,
     toggleExpand,
     removeFile,
@@ -450,6 +573,9 @@ export function usePdf() {
     closeFileDetail,
     exportFile,
     exportAll,
-    renameFile
+    renameFile,
+    initFromStorage,
+    restoreFiles,
+    removeMissing
   };
 }

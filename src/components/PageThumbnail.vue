@@ -6,10 +6,13 @@
 <template>
   <div
     class="page-thumbnail"
-    :class="{ 'is-deleted': deleted, 'is-selected': selected }"
+    :class="{ 'is-deleted': deleted, 'is-selected': selected, 'is-missing': missing }"
   >
     <div class="page-thumbnail__canvas-wrapper">
       <canvas ref="canvasRef"></canvas>
+      <div v-if="missing" class="page-thumbnail__missing">
+        <span>文件缺失</span>
+      </div>
     </div>
 
     <!-- 预览按钮 -->
@@ -78,6 +81,10 @@ const props = defineProps({
     default: false
   },
   selected: {
+    type: Boolean,
+    default: false
+  },
+  missing: {
     type: Boolean,
     default: false
   },
@@ -164,6 +171,25 @@ function handleRename() {
 .page-thumbnail.is-selected {
   border-color: #409eff;
   background-color: #ecf5ff;
+}
+
+.page-thumbnail.is-missing {
+  opacity: 0.6;
+  border-color: #f56c6c;
+}
+
+.page-thumbnail__missing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 14px;
 }
 
 .page-thumbnail__canvas-wrapper {
