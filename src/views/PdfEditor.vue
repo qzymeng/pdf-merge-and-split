@@ -113,6 +113,7 @@
                   :num-pages="element.numPages"
                   :selected="isSelected(element.id)"
                   :missing="element.missing"
+                  :pages="element.pages"
                   @select="(event) => handleFileClick(element.id, event)"
                   @expand="!element.missing && toggleExpand(element.id)"
                   @view="!element.missing && openFileDetail(element.id)"

@@ -341,13 +341,15 @@ export function usePdf() {
   }
 
   /**
-   * 渲染文件封面
+   * 渲染文件封面（pages 数组中第一个未删除的页面）
    */
   async function renderFileCover(fileId, canvas, scale = 0.2) {
     const file = files.value.find(f => f.id === fileId);
     if (!file || !canvas) return;
+    const coverPage = file.pages.find(p => !p.isDeleted);
+    if (!coverPage) return;
     try {
-      await renderPageToCanvas(file.bytes, 1, canvas, scale);
+      await renderPageToCanvas(file.bytes, coverPage.originalIndex + 1, canvas, scale);
     } catch (e) {
       console.error('封面渲染失败:', e);
     }

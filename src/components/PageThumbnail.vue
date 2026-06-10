@@ -196,7 +196,7 @@ function handleRename() {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 120px;
+  min-height: 200px;
   padding: 8px;
   background: #fafafa;
   cursor: pointer;

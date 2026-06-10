@@ -75,7 +75,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, watch, onMounted, nextTick } from 'vue';
 import { Delete, View, Expand } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -94,6 +94,10 @@ const props = defineProps({
   missing: {
     type: Boolean,
     default: false
+  },
+  pages: {
+    type: Array,
+    default: () => []
   }
 });
 
@@ -104,6 +108,14 @@ const hasRendered = ref(false);
 const isEditing = ref(false);
 const editingName = ref('');
 const inputRef = ref(null);
+
+// 监听页面变化，重新渲染封面
+watch(() => props.pages, () => {
+  hasRendered.value = false;
+  nextTick(() => {
+    renderCover();
+  });
+}, { deep: true });
 
 onMounted(async () => {
   await nextTick();
