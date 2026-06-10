@@ -31,6 +31,16 @@
       />
     </el-tooltip>
 
+    <!-- 操作按钮（独立文件模式，浮在右上角，与 FileCard 一致） -->
+    <div v-if="showActions" class="page-thumbnail__actions">
+      <el-tooltip content="复制" placement="left">
+        <el-button :icon="CopyDocument" circle size="small" @click.stop="$emit('copy')" />
+      </el-tooltip>
+      <el-tooltip :content="deleted ? '取消删除' : '标记删除'" placement="left">
+        <el-button :type="deleted ? 'success' : 'warning'" :icon="Delete" circle size="small" @click.stop="$emit('toggle-delete')" />
+      </el-tooltip>
+    </div>
+
     <div class="page-thumbnail__footer">
       <div v-if="isEditing && editable" class="page-thumbnail__edit">
         <el-input
@@ -52,12 +62,7 @@
           <template v-else>第 {{ pageNum }} 页</template>
         </span>
       </el-tooltip>
-      <div class="page-thumbnail__btns">
-        <el-tooltip v-if="showActions" content="复制" placement="bottom">
-          <el-button size="small" link @click.stop="$emit('copy')">
-            复制
-          </el-button>
-        </el-tooltip>
+      <div v-if="!showActions" class="page-thumbnail__btns">
         <el-tooltip :content="deleted ? '取消删除' : '标记删除'" placement="bottom">
           <el-button
             :type="deleted ? 'success' : 'danger'"
@@ -76,7 +81,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
-import { ZoomIn } from '@element-plus/icons-vue';
+import { ZoomIn, Delete, CopyDocument } from '@element-plus/icons-vue';
 
 const props = defineProps({
   pageNum: { type: Number, required: true },
@@ -202,6 +207,27 @@ function handleRename() {
 }
 
 .page-thumbnail:hover .page-thumbnail__preview-btn {
+  opacity: 1;
+}
+
+/* showActions 模式下预览按钮移到左上角，避免与右上角操作按钮重叠 */
+.page-thumbnail:has(.page-thumbnail__actions) .page-thumbnail__preview-btn {
+  right: auto;
+  left: 16px;
+}
+
+.page-thumbnail__actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.page-thumbnail:hover .page-thumbnail__actions {
   opacity: 1;
 }
 

@@ -168,8 +168,9 @@ function handleBack() {
 }
 
 function openPreview(pageIndex) {
+  const pageRef = localPages.value[pageIndex];
   previewPageIndex.value = pageIndex;
-  previewPageNum.value = pageIndex + 1;
+  previewPageNum.value = pageRef.originalPageIndex + 1;
   previewVisible.value = true;
 }
 

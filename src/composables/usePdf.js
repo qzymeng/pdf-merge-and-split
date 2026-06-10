@@ -450,27 +450,20 @@ export function usePdf() {
 
     try {
       const PDFDocument = (await import('pdf-lib')).PDFDocument;
-      const groups = new Map();
-      for (const pageRef of entry.pages) {
-        if (pageRef.deleted) continue;
-        if (!groups.has(pageRef.originalFileId)) {
-          groups.set(pageRef.originalFileId, []);
-        }
-        groups.get(pageRef.originalFileId).push(pageRef.originalPageIndex);
-      }
+      const pagesToExport = entry.pages.filter(p => !p.deleted);
 
-      if (groups.size === 0) {
+      if (pagesToExport.length === 0) {
         error.value = '没有可导出的页面';
         return;
       }
 
       const mergedPdf = await PDFDocument.create();
-      for (const [origId, pageIndices] of groups) {
-        const orig = originals.value.get(origId);
+      for (const pageRef of pagesToExport) {
+        const orig = originals.value.get(pageRef.originalFileId);
         if (!orig || !orig.bytes) continue;
         const srcDoc = await PDFDocument.load(orig.bytes);
-        const copiedPages = await mergedPdf.copyPages(srcDoc, pageIndices);
-        copiedPages.forEach(page => mergedPdf.addPage(page));
+        const [copiedPage] = await mergedPdf.copyPages(srcDoc, [pageRef.originalPageIndex]);
+        mergedPdf.addPage(copiedPage);
       }
 
       downloadPdf(await mergedPdf.save(), `${entry.name}.pdf`);
@@ -506,22 +499,14 @@ export function usePdf() {
         const zip = new JSZip();
 
         for (const entry of exportable) {
-          const groups = new Map();
+          const mergedPdf = await PDFDocument.create();
           for (const pageRef of entry.pages) {
             if (pageRef.deleted) continue;
-            if (!groups.has(pageRef.originalFileId)) {
-              groups.set(pageRef.originalFileId, []);
-            }
-            groups.get(pageRef.originalFileId).push(pageRef.originalPageIndex);
-          }
-
-          const mergedPdf = await PDFDocument.create();
-          for (const [origId, pageIndices] of groups) {
-            const orig = originals.value.get(origId);
+            const orig = originals.value.get(pageRef.originalFileId);
             if (!orig || !orig.bytes) continue;
             const srcDoc = await PDFDocument.load(orig.bytes);
-            const copiedPages = await mergedPdf.copyPages(srcDoc, pageIndices);
-            copiedPages.forEach(page => mergedPdf.addPage(page));
+            const [copiedPage] = await mergedPdf.copyPages(srcDoc, [pageRef.originalPageIndex]);
+            mergedPdf.addPage(copiedPage);
           }
           zip.file(`${entry.name}.pdf`, await mergedPdf.save());
         }
