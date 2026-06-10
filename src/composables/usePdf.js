@@ -15,6 +15,7 @@
  */
 import { ref, computed, watch } from 'vue';
 import { ElMessageBox } from 'element-plus';
+import { PDFDocument } from 'pdf-lib';
 import {
   loadPdfFile,
   getPdfInfo,
@@ -449,7 +450,6 @@ export function usePdf() {
     error.value = null;
 
     try {
-      const PDFDocument = (await import('pdf-lib')).PDFDocument;
       const pagesToExport = entry.pages.filter(p => !p.deleted);
 
       if (pagesToExport.length === 0) {
@@ -492,7 +492,6 @@ export function usePdf() {
         return;
       }
 
-      const PDFDocument = (await import('pdf-lib')).PDFDocument;
 
       if (exportable.length > 3) {
         const JSZip = (await import('jszip')).default;
