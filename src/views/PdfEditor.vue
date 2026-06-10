@@ -12,6 +12,7 @@
       :loading="loading"
       @close="closeFileDetail"
       @update-pages="(pages) => updatePageOrder(viewingFileId, pages)"
+      @rename="(newName) => renameFile(viewingFileId, newName)"
     />
 
     <!-- 主页面 -->
@@ -90,6 +91,7 @@
                   @view="openFileDetail(element.id)"
                   @remove="removeFile(element.id)"
                   @render="(canvas) => renderFileCover(element.id, canvas)"
+                  @rename="(newName) => renameFile(element.id, newName)"
                 />
 
                 <!-- 单页文件：页面缩略图 -->
@@ -103,6 +105,7 @@
                   @render="(canvas) => renderPage(element.id, element.pages[0].originalIndex + 1, canvas)"
                   @preview="openPreview(element.id, element.pages[0].originalIndex + 1)"
                   @click="handleFileClick(element.id, $event)"
+                  @rename="(newName) => renameFile(element.id, newName)"
                 />
               </div>
             </template>
@@ -180,6 +183,7 @@ const {
   renderPage,
   renderFileCover,
   updatePageOrder,
+  renameFile,
   openFileDetail,
   closeFileDetail,
   exportAll

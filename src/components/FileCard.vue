@@ -19,8 +19,19 @@
     </div>
 
     <div class="file-card__info">
-      <el-tooltip :content="`${name} (${numPages}页)`" placement="bottom">
-        <p class="file-card__name">
+      <div v-if="isEditing" class="file-card__edit">
+        <el-input
+          ref="inputRef"
+          v-model="editingName"
+          size="small"
+          @blur="handleRename"
+          @keyup.enter="handleRename"
+          @keyup.escape="cancelEdit"
+          @click.stop
+        />
+      </div>
+      <el-tooltip v-else :content="`${name} (${numPages}页)`" placement="bottom">
+        <p class="file-card__name" @click.stop="startEdit">
           <span class="file-card__name-text">{{ name }}</span>
           <span class="file-card__name-pages">{{ numPages }}</span>
         </p>
@@ -79,10 +90,13 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render']);
+const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render', 'rename']);
 
 const canvasRef = ref(null);
 const hasRendered = ref(false);
+const isEditing = ref(false);
+const editingName = ref('');
+const inputRef = ref(null);
 
 onMounted(async () => {
   await nextTick();
@@ -107,6 +121,37 @@ function refreshCover() {
   nextTick(() => {
     renderCover();
   });
+}
+
+/**
+ * 开始编辑文件名
+ */
+function startEdit() {
+  editingName.value = props.name;
+  isEditing.value = true;
+  nextTick(() => {
+    inputRef.value?.focus();
+    inputRef.value?.select();
+  });
+}
+
+/**
+ * 取消编辑
+ */
+function cancelEdit() {
+  isEditing.value = false;
+  editingName.value = '';
+}
+
+/**
+ * 确认重命名
+ */
+function handleRename() {
+  const newName = editingName.value.trim();
+  if (newName && newName !== props.name) {
+    emit('rename', newName);
+  }
+  isEditing.value = false;
 }
 
 // 暴露方法供父组件调用
@@ -222,5 +267,14 @@ defineExpose({ refreshCover });
 
 .file-card:hover .file-card__actions {
   opacity: 1;
+}
+
+.file-card__edit {
+  margin-top: 12px;
+  text-align: center;
+}
+
+.file-card__edit .el-input {
+  width: 100%;
 }
 </style>

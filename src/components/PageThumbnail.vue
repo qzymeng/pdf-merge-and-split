@@ -26,8 +26,19 @@
     </el-tooltip>
 
     <div class="page-thumbnail__footer">
-      <el-tooltip :content="fileName ? `${fileName} 第${pageNum}页` : `第 ${pageNum} 页`" placement="bottom">
-        <span class="page-thumbnail__label">
+      <div v-if="isEditing && editable" class="page-thumbnail__edit">
+        <el-input
+          ref="inputRef"
+          v-model="editingName"
+          size="small"
+          @blur="handleRename"
+          @keyup.enter="handleRename"
+          @keyup.escape="cancelEdit"
+          @click.stop
+        />
+      </div>
+      <el-tooltip v-else :content="fileName ? `${fileName} 第${pageNum}页` : `第 ${pageNum} 页`" placement="bottom">
+        <span class="page-thumbnail__label" :class="{ 'page-thumbnail__label--editable': editable }" @click.stop="editable && startEdit()">
           <template v-if="fileName">
             <span class="page-thumbnail__name">{{ fileName }}</span>
             <span class="page-thumbnail__page">{{ pageNum }}</span>
@@ -73,12 +84,19 @@ const props = defineProps({
   showPreview: {
     type: Boolean,
     default: true
+  },
+  editable: {
+    type: Boolean,
+    default: true
   }
 });
 
-const emit = defineEmits(['toggle-delete', 'render', 'preview']);
+const emit = defineEmits(['toggle-delete', 'render', 'preview', 'rename']);
 
 const canvasRef = ref(null);
+const isEditing = ref(false);
+const editingName = ref('');
+const inputRef = ref(null);
 
 onMounted(async () => {
   await nextTick();
@@ -86,6 +104,38 @@ onMounted(async () => {
     emit('render', canvasRef.value);
   }
 });
+
+/**
+ * 开始编辑文件名
+ */
+function startEdit() {
+  if (!props.fileName) return;
+  editingName.value = props.fileName;
+  isEditing.value = true;
+  nextTick(() => {
+    inputRef.value?.focus();
+    inputRef.value?.select();
+  });
+}
+
+/**
+ * 取消编辑
+ */
+function cancelEdit() {
+  isEditing.value = false;
+  editingName.value = '';
+}
+
+/**
+ * 确认重命名
+ */
+function handleRename() {
+  const newName = editingName.value.trim();
+  if (newName && newName !== props.fileName) {
+    emit('rename', newName);
+  }
+  isEditing.value = false;
+}
 </script>
 
 <style scoped>
@@ -174,5 +224,22 @@ onMounted(async () => {
 
 .page-thumbnail__page::before {
   content: "_";
+}
+
+.page-thumbnail__edit {
+  flex: 1;
+  margin-right: 8px;
+}
+
+.page-thumbnail__edit .el-input {
+  width: 100%;
+}
+
+.page-thumbnail__label--editable {
+  cursor: pointer;
+}
+
+.page-thumbnail__label--editable:hover {
+  color: #409eff;
 }
 </style>

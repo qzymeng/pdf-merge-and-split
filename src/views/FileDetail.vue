@@ -13,8 +13,26 @@
             返回
           </el-button>
         </el-tooltip>
-        <el-tooltip :content="`${file.name} (${file.numPages} 页)`" placement="bottom">
-          <h2>{{ file.name }} ({{ file.numPages }} 页)</h2>
+        <div v-if="isEditing" class="file-detail__edit">
+          <input
+            ref="inputRef"
+            v-model="editingName"
+            class="file-detail__edit-input"
+            @blur="handleRename"
+            @keyup.enter="handleRename"
+            @keyup.escape="cancelEdit"
+            @mousedown.stop
+            @click.stop
+            @focus="disableDrag"
+            @keydown.ctrl.a.stop
+            @keydown.meta.a.stop
+          />
+        </div>
+        <el-tooltip v-else :content="`${file.name} (${file.numPages} 页)`" placement="bottom">
+          <h2 class="file-detail__name" @click="startEdit">
+            <span class="file-detail__name-text">{{ file.name }}</span>
+            <span class="file-detail__name-pages">({{ file.numPages }} 页)</span>
+          </h2>
         </el-tooltip>
       </div>
     </header>
@@ -25,6 +43,8 @@
         item-key="originalIndex"
         class="file-detail__grid"
         ghost-class="page-ghost"
+        :disabled="isInputFocused"
+        filter=".file-detail__edit-input"
         @end="handleDragEnd"
       >
         <template #item="{ element }">
@@ -34,6 +54,7 @@
               :file-name="file.name"
               :deleted="element.isDeleted"
               :show-preview="false"
+              :editable="false"
               @toggle-delete="handleToggleDelete(element.originalIndex)"
               @render="(canvas) => handleRenderPage(element.originalIndex + 1, canvas)"
             />
@@ -71,10 +92,16 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['close', 'update-pages']);
+const emit = defineEmits(['close', 'update-pages', 'rename']);
 
 // 本地页面副本，用于拖拽排序
 const localPages = ref(props.file ? [...props.file.pages] : []);
+
+// 编辑状态
+const isEditing = ref(false);
+const editingName = ref('');
+const inputRef = ref(null);
+const isInputFocused = ref(false);
 
 // 监听 file 变化，更新本地页面
 watch(() => props.file, (newFile) => {
@@ -121,6 +148,46 @@ function openPreview(originalPageNum) {
 function closePreview() {
   previewVisible.value = false;
 }
+
+/**
+ * 开始编辑文件名
+ */
+function startEdit() {
+  editingName.value = props.file.name;
+  isEditing.value = true;
+  nextTick(() => {
+    inputRef.value?.focus();
+    inputRef.value?.select();
+  });
+}
+
+/**
+ * 取消编辑
+ */
+function cancelEdit() {
+  isEditing.value = false;
+  editingName.value = '';
+  isInputFocused.value = false;
+}
+
+/**
+ * 确认重命名
+ */
+function handleRename() {
+  const newName = editingName.value.trim();
+  if (newName && newName !== props.file.name) {
+    emit('rename', newName);
+  }
+  isEditing.value = false;
+  isInputFocused.value = false;
+}
+
+/**
+ * 禁用拖拽（输入框获得焦点时）
+ */
+function disableDrag() {
+  isInputFocused.value = true;
+}
 </script>
 
 <style scoped>
@@ -143,6 +210,7 @@ function closePreview() {
   display: flex;
   align-items: center;
   gap: 16px;
+  width: 100%;
 }
 
 .file-detail__title h2 {
@@ -160,5 +228,52 @@ function closePreview() {
 .page-ghost {
   opacity: 0.5;
   border: 2px dashed #409eff;
+}
+
+.file-detail__edit {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.file-detail__edit-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  font-size: 18px;
+  font-weight: inherit;
+  color: #303133;
+  background: transparent;
+  border-bottom: 2px solid #409eff;
+  box-sizing: border-box;
+}
+
+.file-detail__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-detail__name:hover {
+  color: #409eff;
+}
+
+.file-detail__name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+.file-detail__name-pages {
+  flex-shrink: 0;
+  color: #909399;
 }
 </style>

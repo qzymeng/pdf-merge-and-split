@@ -415,6 +415,16 @@ export function usePdf() {
     }
   }
 
+  /**
+   * 重命名文件
+   */
+  function renameFile(fileId, newName) {
+    const file = files.value.find(f => f.id === fileId);
+    if (file) {
+      file.name = newName;
+    }
+  }
+
   return {
     files,
     loading,
@@ -439,6 +449,7 @@ export function usePdf() {
     openFileDetail,
     closeFileDetail,
     exportFile,
-    exportAll
+    exportAll,
+    renameFile
   };
 }
