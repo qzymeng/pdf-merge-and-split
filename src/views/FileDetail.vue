@@ -23,7 +23,6 @@
             @keyup.escape="cancelEdit"
             @mousedown.stop
             @click.stop
-            @focus="disableDrag"
             @keydown.ctrl.a.stop
             @keydown.meta.a.stop
           />
@@ -43,7 +42,7 @@
         item-key="originalIndex"
         class="file-detail__grid"
         ghost-class="page-ghost"
-        :disabled="isInputFocused"
+        :disabled="isEditing"
         filter=".file-detail__edit-input"
         @end="handleDragEnd"
       >
@@ -74,7 +73,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, nextTick } from 'vue';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import PageThumbnail from '../components/PageThumbnail.vue';
@@ -101,7 +100,6 @@ const localPages = ref(props.file ? [...props.file.pages] : []);
 const isEditing = ref(false);
 const editingName = ref('');
 const inputRef = ref(null);
-const isInputFocused = ref(false);
 
 // 监听 file 变化，更新本地页面
 watch(() => props.file, (newFile) => {
@@ -124,7 +122,6 @@ async function handleRenderPage(originalPageNum, canvas) {
 }
 
 function handleDragEnd() {
-  // 拖拽后保持原始页码，只更新顺序
   emit('update-pages', [...localPages.value]);
 }
 
@@ -167,7 +164,6 @@ function startEdit() {
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
-  isInputFocused.value = false;
 }
 
 /**
@@ -179,14 +175,6 @@ function handleRename() {
     emit('rename', newName);
   }
   isEditing.value = false;
-  isInputFocused.value = false;
-}
-
-/**
- * 禁用拖拽（输入框获得焦点时）
- */
-function disableDrag() {
-  isInputFocused.value = true;
 }
 </script>
 
@@ -267,9 +255,8 @@ function disableDrag() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: 1;
   min-width: 0;
-  text-align: right;
+  text-align: left;
 }
 
 .file-detail__name-pages {

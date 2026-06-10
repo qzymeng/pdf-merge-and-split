@@ -90,7 +90,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render', 'rename']);
+const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render', 'rename', 'editing-change']);
 
 const canvasRef = ref(null);
 const hasRendered = ref(false);
@@ -129,6 +129,7 @@ function refreshCover() {
 function startEdit() {
   editingName.value = props.name;
   isEditing.value = true;
+  emit('editing-change', true);
   nextTick(() => {
     inputRef.value?.focus();
     inputRef.value?.select();
@@ -141,6 +142,7 @@ function startEdit() {
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
+  emit('editing-change', false);
 }
 
 /**
@@ -152,6 +154,7 @@ function handleRename() {
     emit('rename', newName);
   }
   isEditing.value = false;
+  emit('editing-change', false);
 }
 
 // 暴露方法供父组件调用

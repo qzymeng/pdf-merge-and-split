@@ -28,6 +28,14 @@
               取消选择 ({{ selectedItems.size }})
             </el-button>
           </el-tooltip>
+          <el-tooltip content="选中所有文件" placement="bottom">
+            <el-button
+              v-if="selectedItems.size > 0"
+              @click="selectAll"
+            >
+              全选
+            </el-button>
+          </el-tooltip>
           <el-tooltip content="将选中的文件合并为一个PDF" placement="bottom">
             <el-button
               v-if="canMerge"
@@ -75,6 +83,7 @@
             chosen-class="sortable-chosen"
             drag-class="sortable-drag"
             :animation="200"
+            :disabled="isEditingFile"
             @start="handleDragStart"
             @end="handleDragEnd"
           >
@@ -92,6 +101,7 @@
                   @remove="removeFile(element.id)"
                   @render="(canvas) => renderFileCover(element.id, canvas)"
                   @rename="(newName) => renameFile(element.id, newName)"
+                  @editing-change="handleEditingChange"
                 />
 
                 <!-- 单页文件：页面缩略图 -->
@@ -106,6 +116,7 @@
                   @preview="openPreview(element.id, element.pages[0].originalIndex + 1)"
                   @click="handleFileClick(element.id, $event)"
                   @rename="(newName) => renameFile(element.id, newName)"
+                  @editing-change="handleEditingChange"
                 />
               </div>
             </template>
@@ -205,6 +216,13 @@ const dragState = ref({
 
 // 最后点击的文件ID，用于范围选择
 const lastClickedFileId = ref(null);
+
+// 文件名编辑状态，编辑时禁用拖拽
+const isEditingFile = ref(false);
+
+function handleEditingChange(editing) {
+  isEditingFile.value = editing;
+}
 
 // 可导出的文件数量（至少有一页未被删除）
 const exportableFileCount = computed(() => {
@@ -371,6 +389,8 @@ function preventDragDefaults(e) {
 }
 
 function handleKeyDown(e) {
+  // 编辑文件名时屏蔽全选快捷键
+  if (isEditingFile.value) return;
   // Ctrl+A 全选
   if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
     e.preventDefault();

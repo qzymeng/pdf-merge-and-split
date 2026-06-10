@@ -91,7 +91,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['toggle-delete', 'render', 'preview', 'rename']);
+const emit = defineEmits(['toggle-delete', 'render', 'preview', 'rename', 'editing-change']);
 
 const canvasRef = ref(null);
 const isEditing = ref(false);
@@ -112,6 +112,7 @@ function startEdit() {
   if (!props.fileName) return;
   editingName.value = props.fileName;
   isEditing.value = true;
+  emit('editing-change', true);
   nextTick(() => {
     inputRef.value?.focus();
     inputRef.value?.select();
@@ -124,6 +125,7 @@ function startEdit() {
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
+  emit('editing-change', false);
 }
 
 /**
@@ -135,6 +137,7 @@ function handleRename() {
     emit('rename', newName);
   }
   isEditing.value = false;
+  emit('editing-change', false);
 }
 </script>
 
