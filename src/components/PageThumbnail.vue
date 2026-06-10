@@ -151,16 +151,15 @@ function handleRename() {
 <style scoped>
 .page-thumbnail {
   position: relative;
-  border: 1px solid #ebeef5;
-  border-radius: 4px;
-  overflow: hidden;
-  transition: opacity 0.3s, border-color 0.3s, background-color 0.2s;
-  background: #fff;
+  cursor: pointer;
+  padding: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
   border: 2px solid transparent;
+  border-radius: 8px;
 }
 
 .page-thumbnail:hover {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  transform: translateY(-4px);
 }
 
 .page-thumbnail.is-deleted {
@@ -178,6 +177,25 @@ function handleRename() {
   border-color: #f56c6c;
 }
 
+.page-thumbnail__canvas-wrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 120px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.page-thumbnail__canvas-wrapper canvas {
+  max-width: 100%;
+  height: auto;
+}
+
 .page-thumbnail__missing {
   position: absolute;
   top: 0;
@@ -190,27 +208,13 @@ function handleRename() {
   background: rgba(0, 0, 0, 0.5);
   color: #fff;
   font-size: 14px;
-}
-
-.page-thumbnail__canvas-wrapper {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 200px;
-  padding: 8px;
-  background: #fafafa;
-  cursor: pointer;
-}
-
-.page-thumbnail__canvas-wrapper canvas {
-  max-width: 100%;
-  height: auto;
+  border-radius: 4px;
 }
 
 .page-thumbnail__preview-btn {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 16px;
+  right: 16px;
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -220,18 +224,18 @@ function handleRename() {
 }
 
 .page-thumbnail__footer {
+  margin-top: 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
-  border-top: 1px solid #ebeef5;
 }
 
 .page-thumbnail__label {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: #303133;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   flex: 1;
   min-width: 0;
@@ -249,10 +253,15 @@ function handleRename() {
 
 .page-thumbnail__page {
   flex-shrink: 0;
+  color: #909399;
 }
 
 .page-thumbnail__page::before {
-  content: "_";
+  content: "(";
+}
+
+.page-thumbnail__page::after {
+  content: ")";
 }
 
 .page-thumbnail__edit {
