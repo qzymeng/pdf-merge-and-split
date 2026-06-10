@@ -253,16 +253,16 @@ function handleRename() {
 
 .page-thumbnail__page {
   flex-shrink: 0;
-  color: #909399;
+  color: #303133;
 }
 
 .page-thumbnail__page::before {
-  content: "(";
+  content: "_";
 }
 
-.page-thumbnail__page::after {
+/* .page-thumbnail__page::after {
   content: ")";
-}
+} */
 
 .page-thumbnail__edit {
   flex: 1;
