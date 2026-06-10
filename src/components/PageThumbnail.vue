@@ -13,32 +13,38 @@
     </div>
 
     <!-- 预览按钮 -->
-    <el-button
-      v-if="showPreview"
-      class="page-thumbnail__preview-btn"
-      type="primary"
-      :icon="ZoomIn"
-      circle
-      size="small"
-      @click.stop="$emit('preview')"
-    />
+    <el-tooltip content="预览页面" placement="left">
+      <el-button
+        v-if="showPreview"
+        class="page-thumbnail__preview-btn"
+        type="primary"
+        :icon="ZoomIn"
+        circle
+        size="small"
+        @click.stop="$emit('preview')"
+      />
+    </el-tooltip>
 
     <div class="page-thumbnail__footer">
-      <span class="page-thumbnail__label" :title="`${fileName} 第${pageNum}页`">
-        <template v-if="fileName">
-          <span class="page-thumbnail__name">{{ fileName }}</span>
-          <span class="page-thumbnail__page">{{ pageNum }}</span>
-        </template>
-        <template v-else>第 {{ pageNum }} 页</template>
-      </span>
-      <el-button
-        :type="deleted ? 'success' : 'danger'"
-        size="small"
-        link
-        @click.stop="$emit('toggle-delete')"
-      >
-        {{ deleted ? '恢复' : '删除' }}
-      </el-button>
+      <el-tooltip :content="fileName ? `${fileName} 第${pageNum}页` : `第 ${pageNum} 页`" placement="bottom">
+        <span class="page-thumbnail__label">
+          <template v-if="fileName">
+            <span class="page-thumbnail__name">{{ fileName }}</span>
+            <span class="page-thumbnail__page">{{ pageNum }}</span>
+          </template>
+          <template v-else>第 {{ pageNum }} 页</template>
+        </span>
+      </el-tooltip>
+      <el-tooltip :content="deleted ? '恢复页面' : '删除页面'" placement="bottom">
+        <el-button
+          :type="deleted ? 'success' : 'danger'"
+          size="small"
+          link
+          @click.stop="$emit('toggle-delete')"
+        >
+          {{ deleted ? '恢复' : '删除' }}
+        </el-button>
+      </el-tooltip>
     </div>
   </div>
 </template>

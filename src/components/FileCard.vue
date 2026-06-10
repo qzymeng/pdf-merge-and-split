@@ -19,35 +19,43 @@
     </div>
 
     <div class="file-card__info">
-      <p class="file-card__name" :title="`${name} (${numPages}页)`">
-        <span class="file-card__name-text">{{ name }}</span>
-        <span class="file-card__name-pages">{{ numPages }}</span>
-      </p>
+      <el-tooltip :content="`${name} (${numPages}页)`" placement="bottom">
+        <p class="file-card__name">
+          <span class="file-card__name-text">{{ name }}</span>
+          <span class="file-card__name-pages">{{ numPages }}</span>
+        </p>
+      </el-tooltip>
     </div>
 
     <!-- 操作按钮 -->
     <div class="file-card__actions">
-      <el-button
-        type="success"
-        :icon="Expand"
-        circle
-        size="small"
-        @click.stop="$emit('expand')"
-      />
-      <el-button
-        type="primary"
-        :icon="View"
-        circle
-        size="small"
-        @click.stop="$emit('view')"
-      />
-      <el-button
-        type="danger"
-        :icon="Delete"
-        circle
-        size="small"
-        @click.stop="$emit('remove')"
-      />
+      <el-tooltip content="展开为单页文件" placement="left">
+        <el-button
+          type="success"
+          :icon="Expand"
+          circle
+          size="small"
+          @click.stop="$emit('expand')"
+        />
+      </el-tooltip>
+      <el-tooltip content="查看详情" placement="left">
+        <el-button
+          type="primary"
+          :icon="View"
+          circle
+          size="small"
+          @click.stop="$emit('view')"
+        />
+      </el-tooltip>
+      <el-tooltip content="删除文件" placement="left">
+        <el-button
+          type="danger"
+          :icon="Delete"
+          circle
+          size="small"
+          @click.stop="$emit('remove')"
+        />
+      </el-tooltip>
     </div>
   </div>
 </template>

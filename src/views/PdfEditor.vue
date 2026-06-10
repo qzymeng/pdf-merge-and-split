@@ -19,28 +19,34 @@
       <header class="pdf-editor__header">
         <h1>PDF 页面编辑器</h1>
         <div class="pdf-editor__actions">
-          <el-button
-            v-if="selectedItems.size > 0"
-            @click="clearSelection"
-          >
-            取消选择 ({{ selectedItems.size }})
-          </el-button>
-          <el-button
-            v-if="canMerge"
-            type="warning"
-            :loading="loading"
-            @click="mergeFiles"
-          >
-            合并为一个PDF
-          </el-button>
-          <el-button
-            type="primary"
-            :disabled="exportableFileCount === 0"
-            :loading="loading"
-            @click="exportAll"
-          >
-            导出所有PDF ({{ exportableFileCount }})
-          </el-button>
+          <el-tooltip content="取消所有选中的文件" placement="bottom">
+            <el-button
+              v-if="selectedItems.size > 0"
+              @click="clearSelection"
+            >
+              取消选择 ({{ selectedItems.size }})
+            </el-button>
+          </el-tooltip>
+          <el-tooltip content="将选中的文件合并为一个PDF" placement="bottom">
+            <el-button
+              v-if="canMerge"
+              type="warning"
+              :loading="loading"
+              @click="mergeFiles"
+            >
+              合并为一个PDF
+            </el-button>
+          </el-tooltip>
+          <el-tooltip content="导出所有可导出的PDF文件" placement="bottom">
+            <el-button
+              type="primary"
+              :disabled="exportableFileCount === 0"
+              :loading="loading"
+              @click="exportAll"
+            >
+              导出所有PDF ({{ exportableFileCount }})
+            </el-button>
+          </el-tooltip>
         </div>
       </header>
 

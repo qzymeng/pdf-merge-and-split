@@ -211,7 +211,9 @@ export function usePdf() {
         if (!file) continue;
 
         involvedFileIds.push(fileId);
-        mergedParts.push(file.name);
+        // 删除尾部的_页码（如 "文档_1" -> "文档"）
+        const baseName = file.name.replace(/_\d+$/, '');
+        mergedParts.push(baseName);
 
         // 记录第一个文件的位置
         if (firstFileIndex === -1) {
@@ -240,9 +242,13 @@ export function usePdf() {
       const mergedBytes = await mergedPdf.save();
       const newFileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
+      // 去重文件名，相同名称只保留一个
+      const uniqueParts = [...new Set(mergedParts)];
+      const mergedName = uniqueParts.join('+');
+
       const newFile = {
         id: newFileId,
-        name: mergedParts.join('+'),
+        name: mergedName,
         bytes: mergedBytes,
         numPages: totalPages,
         pages: Array.from({ length: totalPages }, (_, i) => ({

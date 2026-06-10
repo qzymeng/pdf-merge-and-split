@@ -7,11 +7,15 @@
   <div v-if="file" class="file-detail">
     <header class="file-detail__header">
       <div class="file-detail__title">
-        <el-button @click="handleBack">
-          <el-icon><ArrowLeft /></el-icon>
-          返回
-        </el-button>
-        <h2>{{ file.name }} ({{ file.numPages }} 页)</h2>
+        <el-tooltip content="返回主页" placement="bottom">
+          <el-button @click="handleBack">
+            <el-icon><ArrowLeft /></el-icon>
+            返回
+          </el-button>
+        </el-tooltip>
+        <el-tooltip :content="`${file.name} (${file.numPages} 页)`" placement="bottom">
+          <h2>{{ file.name }} ({{ file.numPages }} 页)</h2>
+        </el-tooltip>
       </div>
     </header>
 
