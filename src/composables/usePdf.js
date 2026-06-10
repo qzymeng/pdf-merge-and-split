@@ -132,9 +132,12 @@ export function usePdf() {
   }
 
   /**
-   * 切换选中状态
+   * 切换选中状态（缺失文件不可选中）
    */
   function toggleSelect(fileId, pageIndex) {
+    const file = files.value.find(f => f.id === fileId);
+    if (file && file.missing) return;
+
     const key = pageIndex !== undefined ? `page:${fileId}:${pageIndex}` : `file:${fileId}`;
 
     if (selectedItems.value.has(key)) {
@@ -174,18 +177,20 @@ export function usePdf() {
   }
 
   /**
-   * 全选所有文件
+   * 全选所有文件（排除缺失文件）
    */
   function selectAll() {
     const newSet = new Set();
     files.value.forEach(file => {
-      newSet.add(`file:${file.id}`);
+      if (!file.missing) {
+        newSet.add(`file:${file.id}`);
+      }
     });
     selectedItems.value = newSet;
   }
 
   /**
-   * 范围选择：从起始文件到结束文件之间的所有文件
+   * 范围选择：从起始文件到结束文件之间的所有文件（排除缺失文件）
    */
   function selectRange(startFileId, endFileId) {
     const startIdx = files.value.findIndex(f => f.id === startFileId);
@@ -197,7 +202,9 @@ export function usePdf() {
 
     const newSet = new Set(selectedItems.value);
     for (let i = from; i <= to; i++) {
-      newSet.add(`file:${files.value[i].id}`);
+      if (!files.value[i].missing) {
+        newSet.add(`file:${files.value[i].id}`);
+      }
     }
     selectedItems.value = newSet;
   }
