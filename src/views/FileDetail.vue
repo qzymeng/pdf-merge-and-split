@@ -27,10 +27,10 @@
             @keydown.meta.a.stop
           />
         </div>
-        <el-tooltip v-else :content="`${file.name} (${file.numPages} 页)`" placement="bottom">
+        <el-tooltip v-else :content="`${file.name} (${file.pages.length} 页)`" placement="bottom">
           <h2 class="file-detail__name" @click="startEdit">
             <span class="file-detail__name-text">{{ file.name }}</span>
-            <span class="file-detail__name-pages">({{ file.numPages }} 页)</span>
+            <span class="file-detail__name-pages">({{ file.pages.length }} 页)</span>
           </h2>
         </el-tooltip>
       </div>
@@ -39,23 +39,23 @@
     <main class="file-detail__main">
       <draggable
         v-model="localPages"
-        item-key="originalIndex"
+        item-key="id"
         class="file-detail__grid"
         ghost-class="page-ghost"
         :disabled="isEditing"
         filter=".file-detail__edit-input"
         @end="handleDragEnd"
       >
-        <template #item="{ element }">
-          <div @click="openPreview(element.originalIndex + 1)">
+        <template #item="{ element, index }">
+          <div @click="openPreview(index)">
             <PageThumbnail
-              :page-num="element.originalIndex + 1"
+              :page-num="element.originalPageIndex + 1"
               :file-name="file.name"
-              :deleted="element.isDeleted"
               :show-preview="false"
               :editable="false"
-              @toggle-delete="handleToggleDelete(element.originalIndex)"
-              @render="(canvas) => handleRenderPage(element.originalIndex + 1, canvas)"
+              :missing="isPageMissing(element)"
+              :missing-names="getPageMissingNames(element)"
+              @render="(canvas) => handleRenderPage(element, canvas)"
             />
           </div>
         </template>
@@ -66,14 +66,14 @@
     <PdfPreviewDialog
       :visible="previewVisible"
       :page-num="previewPageNum"
-      :pdf-bytes="file.bytes"
+      :pdf-bytes="previewPdfBytes"
       @close="closePreview"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import PageThumbnail from '../components/PageThumbnail.vue';
@@ -83,7 +83,11 @@ import { renderPageToCanvas } from '../services/pdfService';
 const props = defineProps({
   file: {
     type: Object,
-    default: () => ({ name: '', bytes: null, numPages: 0, pages: [] })
+    default: () => ({ name: '', pages: [] })
+  },
+  originals: {
+    type: Map,
+    default: () => new Map()
   },
   loading: {
     type: Boolean,
@@ -101,6 +105,11 @@ const isEditing = ref(false);
 const editingName = ref('');
 const inputRef = ref(null);
 
+// 预览弹窗状态
+const previewVisible = ref(false);
+const previewPageNum = ref(1);
+const previewPageIndex = ref(0);
+
 // 监听 file 变化，更新本地页面
 watch(() => props.file, (newFile) => {
   if (newFile && newFile.pages) {
@@ -108,16 +117,35 @@ watch(() => props.file, (newFile) => {
   }
 }, { deep: true });
 
-// 预览弹窗状态
-const previewVisible = ref(false);
-const previewPageNum = ref(1);
+const previewPdfBytes = computed(() => {
+  if (!props.file || !props.file.pages) return null;
+  const pageRef = props.file.pages[previewPageIndex.value];
+  if (!pageRef) return null;
+  const orig = props.originals.get(pageRef.originalFileId);
+  return orig?.bytes || null;
+});
 
-async function handleRenderPage(originalPageNum, canvas) {
-  if (!props.file.bytes || !canvas) return;
+function isPageMissing(pageRef) {
+  const orig = props.originals.get(pageRef.originalFileId);
+  return !orig || !orig.bytes;
+}
+
+function getPageMissingNames(pageRef) {
+  const orig = props.originals.get(pageRef.originalFileId);
+  if (!orig || !orig.bytes) {
+    return [orig ? orig.name : '未知文件'];
+  }
+  return [];
+}
+
+async function handleRenderPage(pageRef, canvas) {
+  if (!canvas) return;
+  const orig = props.originals.get(pageRef.originalFileId);
+  if (!orig || !orig.bytes) return;
   try {
-    await renderPageToCanvas(props.file.bytes, originalPageNum, canvas, 0.3);
+    await renderPageToCanvas(orig.bytes, pageRef.originalPageIndex + 1, canvas, 0.3);
   } catch (e) {
-    console.error('页面渲染失败:', originalPageNum, e);
+    console.error('页面渲染失败:', pageRef.originalPageIndex + 1, e);
   }
 }
 
@@ -125,20 +153,13 @@ function handleDragEnd() {
   emit('update-pages', [...localPages.value]);
 }
 
-function handleToggleDelete(originalIndex) {
-  const page = localPages.value.find(p => p.originalIndex === originalIndex);
-  if (page) {
-    page.isDeleted = !page.isDeleted;
-    emit('update-pages', [...localPages.value]);
-  }
-}
-
 function handleBack() {
   emit('close');
 }
 
-function openPreview(originalPageNum) {
-  previewPageNum.value = originalPageNum;
+function openPreview(pageIndex) {
+  previewPageIndex.value = pageIndex;
+  previewPageNum.value = pageIndex + 1;
   previewVisible.value = true;
 }
 
@@ -146,9 +167,6 @@ function closePreview() {
   previewVisible.value = false;
 }
 
-/**
- * 开始编辑文件名
- */
 function startEdit() {
   editingName.value = props.file.name;
   isEditing.value = true;
@@ -158,17 +176,11 @@ function startEdit() {
   });
 }
 
-/**
- * 取消编辑
- */
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
 }
 
-/**
- * 确认重命名
- */
 function handleRename() {
   const newName = editingName.value.trim();
   if (newName && newName !== props.file.name) {

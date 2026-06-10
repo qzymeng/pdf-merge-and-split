@@ -1,6 +1,6 @@
 <!--
   组件名称: RestoreDialog
-  功能摘要: 恢复缺失文件的弹窗，显示缺失文件列表，支持上传和拖拽恢复
+  功能摘要: 恢复缺失文件的弹窗，显示缺失的原始文件列表，支持上传和拖拽恢复
   使用场景: 有缺失文件时，点击"恢复文件"按钮打开
 -->
 <template>
@@ -12,20 +12,17 @@
     @close="$emit('close')"
   >
     <div class="restore-dialog">
-      <!-- 缺失文件列表 -->
+      <!-- 缺失的原始文件列表（去重） -->
       <div class="restore-dialog__list">
         <div
-          v-for="file in missingFiles"
-          :key="file.id"
+          v-for="name in uniqueMissingNames"
+          :key="name"
           class="restore-dialog__item"
-          :class="{ 'is-restored': !file.missing }"
         >
           <div class="restore-dialog__item-info">
-            <span class="restore-dialog__item-name">{{ file.name }}</span>
-            <span class="restore-dialog__item-meta">{{ file.numPages }} 页</span>
+            <span class="restore-dialog__item-name">{{ name }}</span>
           </div>
-          <el-tag v-if="file.missing" type="danger" size="small">缺失</el-tag>
-          <el-tag v-else type="success" size="small">已恢复</el-tag>
+          <el-tag type="danger" size="small">缺失</el-tag>
         </div>
       </div>
 
@@ -59,7 +56,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { UploadFilled } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -67,7 +64,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  missingFiles: {
+  missingEntries: {
     type: Array,
     default: () => []
   }
@@ -77,6 +74,17 @@ const emit = defineEmits(['close', 'restore']);
 
 const inputRef = ref(null);
 const isDragover = ref(false);
+
+// 从所有缺失条目中提取去重的原始文件名
+const uniqueMissingNames = computed(() => {
+  const names = new Set();
+  for (const entry of props.missingEntries) {
+    for (const name of entry.missingNames) {
+      names.add(name);
+    }
+  }
+  return [...names];
+});
 
 function triggerInput() {
   inputRef.value?.click();
@@ -128,12 +136,6 @@ function handleDrop(e) {
   border: 1px solid #ebeef5;
   border-radius: 4px;
   margin-bottom: 8px;
-  transition: background-color 0.2s;
-}
-
-.restore-dialog__item.is-restored {
-  background-color: #f0f9eb;
-  border-color: #e1f3d8;
 }
 
 .restore-dialog__item-info {
@@ -151,11 +153,6 @@ function handleDrop(e) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.restore-dialog__item-meta {
-  font-size: 12px;
-  color: #909399;
 }
 
 .restore-dialog__upload {

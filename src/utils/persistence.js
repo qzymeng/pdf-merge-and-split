@@ -1,7 +1,12 @@
 /**
  * PDF编辑器元数据持久化
- * 使用 localStorage 存储文件名、排序、页面状态等元数据
+ * 使用 localStorage 存储原始文件信息和文件条目的页面引用关系
  * 不存储 PDF 二进制数据，恢复时需要用户重新选择文件
+ *
+ * 数据模型：
+ *   OriginalFile（原始文件）：id, name, fingerprint, numPages — 不存储 bytes
+ *   FileEntry（文件条目）：id, name, pages[]
+ *     PageRef：originalFileId, originalPageIndex
  */
 
 const STORAGE_KEY = 'pdf-editor-metadata';
@@ -21,22 +26,26 @@ export function createFingerprint(file) {
 
 /**
  * 保存元数据到 localStorage
- * @param {Array} files - 文件列表
+ * @param {Map} originals - 原始文件 Map
+ * @param {Array} entries - 文件条目列表
  */
-export function saveMetadata(files) {
+export function saveMetadata(originals, entries) {
   const data = {
-    version: 1,
+    version: 2,
     timestamp: Date.now(),
-    files: files.map(file => ({
-      id: file.id,
-      name: file.name,
-      numPages: file.numPages,
-      pages: file.pages.map(p => ({
-        originalIndex: p.originalIndex,
-        pageNum: p.pageNum,
-        isDeleted: p.isDeleted
-      })),
-      fingerprint: file.fingerprint || null
+    originals: [...originals.values()].map(o => ({
+      id: o.id,
+      name: o.name,
+      fingerprint: o.fingerprint,
+      numPages: o.numPages
+    })),
+    entries: entries.map(e => ({
+      id: e.id,
+      name: e.name,
+      pages: e.pages.map(p => ({
+        originalFileId: p.originalFileId,
+        originalPageIndex: p.originalPageIndex
+      }))
     }))
   };
 
@@ -49,15 +58,22 @@ export function saveMetadata(files) {
 
 /**
  * 从 localStorage 加载元数据
- * @returns {Object|null} { version, timestamp, files } 或 null
+ * @returns {Object|null} { version, originals, entries } 或 null
  */
 export function loadMetadata() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || !data.files || !Array.isArray(data.files)) return null;
-    return data;
+    if (!data) return null;
+
+    // v2 格式
+    if (data.version === 2 && data.originals && data.entries) {
+      return data;
+    }
+
+    // 不支持的格式，清除
+    return null;
   } catch (e) {
     console.warn('加载元数据失败:', e);
     return null;

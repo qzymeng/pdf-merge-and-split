@@ -9,6 +9,7 @@
     <FileDetail
       v-if="viewingFile"
       :file="viewingFile"
+      :originals="originals"
       :loading="loading"
       @close="closeFileDetail"
       @update-pages="(pages) => updatePageOrder(viewingFileId, pages)"
@@ -112,11 +113,11 @@
                   :name="element.name"
                   :num-pages="element.numPages"
                   :selected="isSelected(element.id)"
-                  :missing="element.missing"
-                  :pages="element.pages"
+                  :missing="element.missingNames.length > 0"
+                  :missing-names="element.missingNames"
                   @select="(event) => handleFileClick(element.id, event)"
-                  @expand="!element.missing && toggleExpand(element.id)"
-                  @view="!element.missing && openFileDetail(element.id)"
+                  @expand="element.missingNames.length === 0 && toggleExpand(element.id)"
+                  @view="element.missingNames.length === 0 && openFileDetail(element.id)"
                   @remove="removeFile(element.id)"
                   @render="(canvas) => renderFileCover(element.id, canvas)"
                   @rename="(newName) => renameFile(element.id, newName)"
@@ -126,14 +127,13 @@
                 <!-- 单页文件：页面缩略图 -->
                 <PageThumbnail
                   v-else
-                  :page-num="element.pages[0].originalIndex + 1"
+                  :page-num="(element.pages[0]?.originalPageIndex ?? 0) + 1"
                   :file-name="element.name"
-                  :deleted="element.pages[0].isDeleted"
                   :selected="isSelected(element.id)"
-                  :missing="element.missing"
-                  @toggle-delete="!element.missing && togglePageDelete(element.id, 0)"
-                  @render="(canvas) => renderPage(element.id, element.pages[0].originalIndex + 1, canvas)"
-                  @preview="!element.missing && openPreview(element.id, element.pages[0].originalIndex + 1)"
+                  :missing="element.missingNames.length > 0"
+                  :missing-names="element.missingNames"
+                  @render="(canvas) => renderPage(element.id, 1, canvas)"
+                  @preview="element.missingNames.length === 0 && openPreview(element.id, 1)"
                   @click="handleFileClick(element.id, $event)"
                   @rename="(newName) => renameFile(element.id, newName)"
                   @editing-change="handleEditingChange"
@@ -183,7 +183,7 @@
 
       <RestoreDialog
         :visible="restoreDialogVisible"
-        :missing-files="files.filter(f => f.missing)"
+        :missing-entries="missingEntries"
         @close="restoreDialogVisible = false"
         @restore="restoreFiles"
       />
@@ -203,6 +203,7 @@ import FileDetail from './FileDetail.vue';
 import { usePdf } from '../composables/usePdf';
 
 const {
+  originals,
   files,
   loading,
   error,
@@ -211,7 +212,8 @@ const {
   viewingFileId,
   viewingFile,
   missingCount,
-  addFile,
+  getMissingOriginalNames,
+  addFiles,
   toggleExpand,
   removeFile,
   toggleSelect,
@@ -220,7 +222,6 @@ const {
   selectAll,
   selectRange,
   mergeFiles,
-  togglePageDelete,
   renderPage,
   renderFileCover,
   updatePageOrder,
@@ -258,34 +259,48 @@ function handleEditingChange(editing) {
   isEditingFile.value = editing;
 }
 
-// 可导出的文件数量（至少有一页未被删除）
+// 可导出的文件数量
 const exportableFileCount = computed(() => {
-  return files.value.filter(file =>
-    !file.missing && file.pages.some(page => !page.isDeleted)
+  return files.value.filter(entry =>
+    getMissingOriginalNames(entry).length === 0
   ).length;
 });
 
+// 缺失文件条目列表（供 RestoreDialog 使用）
+const missingEntries = computed(() =>
+  files.value
+    .filter(entry => getMissingOriginalNames(entry).length > 0)
+    .map(entry => ({
+      id: entry.id,
+      name: entry.name,
+      numPages: entry.pages.length,
+      missingNames: getMissingOriginalNames(entry)
+    }))
+);
+
 const previewPdfBytes = computed(() => {
-  const file = files.value.find(f => f.id === previewFileId.value);
-  return file?.bytes || null;
+  const entry = files.value.find(f => f.id === previewFileId.value);
+  if (!entry || entry.pages.length === 0) return null;
+  // 取第一个页面的原始文件 bytes 用于预览
+  const pageRef = entry.pages[0];
+  const orig = originals.value.get(pageRef.originalFileId);
+  return orig?.bytes || null;
 });
 
 /**
- * 计算显示列表：每个文件作为一个 item
+ * 计算显示列表
  */
 const displayItems = computed({
   get() {
-    return files.value.map(file => ({
-      id: file.id,
-      name: file.name,
-      numPages: file.numPages,
-      bytes: file.bytes,
-      pages: file.pages,
-      missing: file.missing || false
+    return files.value.map(entry => ({
+      id: entry.id,
+      name: entry.name,
+      numPages: entry.pages.length,
+      pages: entry.pages,
+      missingNames: getMissingOriginalNames(entry)
     }));
   },
   set(newItems) {
-    // 如果拖拽的是选中项，将所有选中项一起移动
     if (dragState.value.isDraggedSelected && dragState.value.isDragging) {
       const draggedId = dragState.value.draggedId;
       const selectedIds = new Set();
@@ -295,11 +310,9 @@ const displayItems = computed({
         }
       });
 
-      // 找到拖拽目标位置
       const targetIndex = newItems.findIndex(item => item.id === draggedId);
       if (targetIndex === -1) return;
 
-      // 分离选中项和非选中项
       const selectedItemsList = [];
       const otherItems = [];
       newItems.forEach(item => {
@@ -310,7 +323,6 @@ const displayItems = computed({
         }
       });
 
-      // 将选中项插入到目标位置
       const result = [];
       let inserted = false;
       for (let i = 0; i < otherItems.length; i++) {
@@ -324,23 +336,17 @@ const displayItems = computed({
         selectedItemsList.forEach(item => result.push(item));
       }
 
-      // 按新顺序更新文件列表
       const orderedFiles = [];
       result.forEach(item => {
         const file = files.value.find(f => f.id === item.id);
-        if (file) {
-          orderedFiles.push(file);
-        }
+        if (file) orderedFiles.push(file);
       });
       files.value = orderedFiles;
     } else {
-      // 普通拖拽，直接按新顺序更新文件列表
       const orderedFiles = [];
       newItems.forEach(item => {
         const file = files.value.find(f => f.id === item.id);
-        if (file) {
-          orderedFiles.push(file);
-        }
+        if (file) orderedFiles.push(file);
       });
       files.value = orderedFiles;
     }
@@ -374,20 +380,18 @@ async function handleContentDrop(e) {
   e.preventDefault();
   e.stopPropagation();
 
-  const fileList = e.dataTransfer.files;
-  for (const file of fileList) {
-    if (file.type === 'application/pdf') {
-      await addFile(file);
-    }
+  await addFiles(e.dataTransfer.files);
+  if (missingCount.value > 0) {
+    restoreDialogVisible.value = true;
   }
 }
 
 async function handleFileChange(e) {
-  const fileList = e.target.files;
-  for (const file of fileList) {
-    await addFile(file);
-  }
+  await addFiles(e.target.files);
   e.target.value = '';
+  if (missingCount.value > 0) {
+    restoreDialogVisible.value = true;
+  }
 }
 
 function handleDragStart(evt) {
@@ -424,9 +428,7 @@ function preventDragDefaults(e) {
 }
 
 function handleKeyDown(e) {
-  // 编辑文件名时屏蔽全选快捷键
   if (isEditingFile.value) return;
-  // Ctrl+A 全选
   if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
     e.preventDefault();
     selectAll();
@@ -434,7 +436,6 @@ function handleKeyDown(e) {
 }
 
 function handleFileClick(fileId, event) {
-  // Shift+点击：范围选择
   if (event.shiftKey && lastClickedFileId.value) {
     selectRange(lastClickedFileId.value, fileId);
   } else {
@@ -537,7 +538,6 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-/* 拖拽样式 */
 .sortable-ghost {
   opacity: 0.4;
   border: 2px dashed #409eff !important;

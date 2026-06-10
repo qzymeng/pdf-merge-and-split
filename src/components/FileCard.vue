@@ -16,7 +16,7 @@
       <div class="file-card__page file-card__page--front">
         <canvas ref="canvasRef"></canvas>
         <div v-if="missing" class="file-card__missing">
-          <span>文件缺失</span>
+          <span>缺失: {{ missingNames.join(', ') }}</span>
         </div>
       </div>
     </div>
@@ -49,6 +49,7 @@
           :icon="Expand"
           circle
           size="small"
+          :disabled="missing"
           @click.stop="$emit('expand')"
         />
       </el-tooltip>
@@ -58,6 +59,7 @@
           :icon="View"
           circle
           size="small"
+          :disabled="missing"
           @click.stop="$emit('view')"
         />
       </el-tooltip>
@@ -95,7 +97,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  pages: {
+  missingNames: {
     type: Array,
     default: () => []
   }
@@ -109,32 +111,25 @@ const isEditing = ref(false);
 const editingName = ref('');
 const inputRef = ref(null);
 
-// 监听页面变化，重新渲染封面
-watch(() => props.pages, () => {
+watch(() => props.missing, () => {
   hasRendered.value = false;
   nextTick(() => {
     renderCover();
   });
-}, { deep: true });
+});
 
 onMounted(async () => {
   await nextTick();
   renderCover();
 });
 
-/**
- * 渲染封面，避免重复渲染
- */
 function renderCover() {
-  if (canvasRef.value && !hasRendered.value) {
+  if (canvasRef.value && !hasRendered.value && !props.missing) {
     hasRendered.value = true;
     emit('render', canvasRef.value);
   }
 }
 
-/**
- * 强制重新渲染封面（供外部调用）
- */
 function refreshCover() {
   hasRendered.value = false;
   nextTick(() => {
@@ -142,9 +137,6 @@ function refreshCover() {
   });
 }
 
-/**
- * 开始编辑文件名
- */
 function startEdit() {
   editingName.value = props.name;
   isEditing.value = true;
@@ -155,18 +147,12 @@ function startEdit() {
   });
 }
 
-/**
- * 取消编辑
- */
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
   emit('editing-change', false);
 }
 
-/**
- * 确认重命名
- */
 function handleRename() {
   const newName = editingName.value.trim();
   if (newName && newName !== props.name) {
@@ -176,7 +162,6 @@ function handleRename() {
   emit('editing-change', false);
 }
 
-// 暴露方法供父组件调用
 defineExpose({ refreshCover });
 </script>
 
@@ -215,8 +200,11 @@ defineExpose({ refreshCover });
   align-items: center;
   background: rgba(0, 0, 0, 0.5);
   color: #fff;
-  font-size: 14px;
+  font-size: 12px;
   border-radius: 4px;
+  padding: 8px;
+  text-align: center;
+  word-break: break-all;
 }
 
 .file-card__stack {

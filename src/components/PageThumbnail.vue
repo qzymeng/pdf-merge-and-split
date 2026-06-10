@@ -11,14 +11,14 @@
     <div class="page-thumbnail__canvas-wrapper">
       <canvas ref="canvasRef"></canvas>
       <div v-if="missing" class="page-thumbnail__missing">
-        <span>文件缺失</span>
+        <span>缺失: {{ missingNames.join(', ') }}</span>
       </div>
     </div>
 
     <!-- 预览按钮 -->
     <el-tooltip content="预览页面" placement="left">
       <el-button
-        v-if="showPreview"
+        v-if="showPreview && !missing"
         class="page-thumbnail__preview-btn"
         type="primary"
         :icon="ZoomIn"
@@ -54,6 +54,7 @@
           :type="deleted ? 'success' : 'danger'"
           size="small"
           link
+          :disabled="missing"
           @click.stop="$emit('toggle-delete')"
         >
           {{ deleted ? '恢复' : '删除' }}
@@ -88,6 +89,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  missingNames: {
+    type: Array,
+    default: () => []
+  },
   showPreview: {
     type: Boolean,
     default: true
@@ -107,14 +112,11 @@ const inputRef = ref(null);
 
 onMounted(async () => {
   await nextTick();
-  if (canvasRef.value) {
+  if (canvasRef.value && !props.missing) {
     emit('render', canvasRef.value);
   }
 });
 
-/**
- * 开始编辑文件名
- */
 function startEdit() {
   if (!props.fileName) return;
   editingName.value = props.fileName;
@@ -126,18 +128,12 @@ function startEdit() {
   });
 }
 
-/**
- * 取消编辑
- */
 function cancelEdit() {
   isEditing.value = false;
   editingName.value = '';
   emit('editing-change', false);
 }
 
-/**
- * 确认重命名
- */
 function handleRename() {
   const newName = editingName.value.trim();
   if (newName && newName !== props.fileName) {
@@ -207,8 +203,11 @@ function handleRename() {
   align-items: center;
   background: rgba(0, 0, 0, 0.5);
   color: #fff;
-  font-size: 14px;
+  font-size: 12px;
   border-radius: 4px;
+  padding: 8px;
+  text-align: center;
+  word-break: break-all;
 }
 
 .page-thumbnail__preview-btn {
@@ -259,10 +258,6 @@ function handleRename() {
 .page-thumbnail__page::before {
   content: "_";
 }
-
-/* .page-thumbnail__page::after {
-  content: ")";
-} */
 
 .page-thumbnail__edit {
   flex: 1;
