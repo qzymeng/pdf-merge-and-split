@@ -42,9 +42,11 @@ export function saveMetadata(originals, entries) {
     entries: entries.map(e => ({
       id: e.id,
       name: e.name,
+      deleted: e.deleted || false,
       pages: e.pages.map(p => ({
         originalFileId: p.originalFileId,
-        originalPageIndex: p.originalPageIndex
+        originalPageIndex: p.originalPageIndex,
+        deleted: p.deleted || false
       }))
     }))
   };

@@ -53,8 +53,10 @@
               :file-name="file.name"
               :show-preview="false"
               :editable="false"
+              :deleted="element.deleted || false"
               :missing="isPageMissing(element)"
               :missing-names="getPageMissingNames(element)"
+              @toggle-delete="handleToggleDelete(index)"
               @render="(canvas) => handleRenderPage(element, canvas)"
             />
           </div>
@@ -151,6 +153,14 @@ async function handleRenderPage(pageRef, canvas) {
 
 function handleDragEnd() {
   emit('update-pages', [...localPages.value]);
+}
+
+function handleToggleDelete(pageIndex) {
+  const page = localPages.value[pageIndex];
+  if (page) {
+    page.deleted = !page.deleted;
+    emit('update-pages', [...localPages.value]);
+  }
 }
 
 function handleBack() {

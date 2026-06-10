@@ -5,7 +5,6 @@
 -->
 <template>
   <div class="pdf-editor">
-    <!-- 文件详情页面 -->
     <FileDetail
       v-if="viewingFile"
       :file="viewingFile"
@@ -16,35 +15,28 @@
       @rename="(newName) => renameFile(viewingFileId, newName)"
     />
 
-    <!-- 主页面 -->
     <div v-show="!viewingFile">
       <header class="pdf-editor__header">
         <h1>PDF 页面编辑器</h1>
         <div class="pdf-editor__actions">
           <el-tooltip content="取消所有选中的文件" placement="bottom">
-            <el-button
-              v-if="selectedItems.size > 0"
-              @click="clearSelection"
-            >
+            <el-button v-if="selectedItems.size > 0" @click="clearSelection">
               取消选择 ({{ selectedItems.size }})
             </el-button>
           </el-tooltip>
           <el-tooltip content="选中所有文件" placement="bottom">
-            <el-button
-              v-if="selectedItems.size > 0"
-              @click="selectAll"
-            >
+            <el-button v-if="selectedItems.size > 0" @click="selectAll">
               全选
             </el-button>
           </el-tooltip>
           <el-tooltip content="将选中的文件合并为一个PDF" placement="bottom">
-            <el-button
-              v-if="canMerge"
-              type="warning"
-              :loading="loading"
-              @click="mergeFiles"
-            >
+            <el-button v-if="canMerge" type="warning" :loading="loading" @click="mergeFiles">
               合并为一个PDF
+            </el-button>
+          </el-tooltip>
+          <el-tooltip content="彻底删除选中的文件（不可撤销）" placement="bottom">
+            <el-button v-if="selectedItems.size > 0" type="danger" @click="removeSelectedPermanent">
+              彻底删除 ({{ selectedItems.size }})
             </el-button>
           </el-tooltip>
           <el-tooltip content="导出所有可导出的PDF文件" placement="bottom">
@@ -58,19 +50,12 @@
             </el-button>
           </el-tooltip>
           <el-tooltip :content="`有 ${missingCount} 个文件缺失，请重新选择文件恢复`" placement="bottom">
-            <el-button
-              v-if="missingCount > 0"
-              type="danger"
-              @click="restoreDialogVisible = true"
-            >
+            <el-button v-if="missingCount > 0" type="danger" @click="restoreDialogVisible = true">
               恢复文件 ({{ missingCount }})
             </el-button>
           </el-tooltip>
           <el-tooltip content="清除缺失文件的记录" placement="bottom">
-            <el-button
-              v-if="missingCount > 0"
-              @click="removeMissing"
-            >
+            <el-button v-if="missingCount > 0" @click="removeMissing">
               清除缺失
             </el-button>
           </el-tooltip>
@@ -92,7 +77,6 @@
           @dragleave="handleContentDragLeave"
           @drop="handleContentDrop"
         >
-          <!-- 统一的可拖拽列表 -->
           <draggable
             v-model="displayItems"
             item-key="id"
@@ -107,7 +91,6 @@
           >
             <template #item="{ element }">
               <div class="grid-item">
-                <!-- 多页文件：堆叠卡片 -->
                 <FileCard
                   v-if="element.numPages > 1"
                   :name="element.name"
@@ -115,17 +98,18 @@
                   :selected="isSelected(element.id)"
                   :missing="element.missingNames.length > 0"
                   :missing-names="element.missingNames"
+                  :deleted="element.deleted"
                   :first-page-key="`${element.pages[0]?.originalFileId ?? ''}_${element.pages[0]?.originalPageIndex ?? 0}`"
                   @select="(event) => handleFileClick(element.id, event)"
-                  @expand="element.missingNames.length === 0 && toggleExpand(element.id)"
-                  @view="element.missingNames.length === 0 && openFileDetail(element.id)"
-                  @remove="removeFile(element.id)"
+                  @expand="!element.deleted && element.missingNames.length === 0 && toggleExpand(element.id)"
+                  @view="!element.deleted && element.missingNames.length === 0 && openFileDetail(element.id)"
+                  @delete="toggleFileDelete(element.id)"
+                  @copy="copyFile(element.id)"
                   @render="(canvas) => renderFileCover(element.id, canvas)"
                   @rename="(newName) => renameFile(element.id, newName)"
                   @editing-change="handleEditingChange"
                 />
 
-                <!-- 单页文件：页面缩略图 -->
                 <PageThumbnail
                   v-else
                   :page-num="(element.pages[0]?.originalPageIndex ?? 0) + 1"
@@ -133,16 +117,19 @@
                   :selected="isSelected(element.id)"
                   :missing="element.missingNames.length > 0"
                   :missing-names="element.missingNames"
+                  :deleted="element.deleted"
+                  :show-actions="true"
                   @render="(canvas) => renderPage(element.id, 1, canvas)"
-                  @preview="element.missingNames.length === 0 && openPreview(element.id, 1)"
+                  @preview="!element.deleted && element.missingNames.length === 0 && openPreview(element.id, 1)"
                   @click="handleFileClick(element.id, $event)"
+                  @toggle-delete="toggleFileDelete(element.id)"
+                  @copy="copyFile(element.id)"
                   @rename="(newName) => renameFile(element.id, newName)"
                   @editing-change="handleEditingChange"
                 />
               </div>
             </template>
             <template #footer>
-              <!-- 添加文件按钮 -->
               <div class="add-card" @click="triggerFileInput">
                 <input
                   ref="fileInputRef"
@@ -216,7 +203,9 @@ const {
   getMissingOriginalNames,
   addFiles,
   toggleExpand,
-  removeFile,
+  toggleFileDelete,
+  copyFile,
+  removeSelectedPermanent,
   toggleSelect,
   isSelected,
   clearSelection,
@@ -238,36 +227,21 @@ const {
 const fileInputRef = ref(null);
 const isDragover = ref(false);
 const restoreDialogVisible = ref(false);
-
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewFileId = ref(null);
-
-// 拖拽状态
-const dragState = ref({
-  isDragging: false,
-  draggedId: null,
-  isDraggedSelected: false
-});
-
-// 最后点击的文件ID，用于范围选择
+const dragState = ref({ isDragging: false, draggedId: null, isDraggedSelected: false });
 const lastClickedFileId = ref(null);
-
-// 文件名编辑状态，编辑时禁用拖拽
 const isEditingFile = ref(false);
 
 function handleEditingChange(editing) {
   isEditingFile.value = editing;
 }
 
-// 可导出的文件数量
-const exportableFileCount = computed(() => {
-  return files.value.filter(entry =>
-    getMissingOriginalNames(entry).length === 0
-  ).length;
-});
+const exportableFileCount = computed(() =>
+  files.value.filter(e => !e.deleted && getMissingOriginalNames(e).length === 0).length
+);
 
-// 缺失文件条目列表（供 RestoreDialog 使用）
 const missingEntries = computed(() =>
   files.value
     .filter(entry => getMissingOriginalNames(entry).length > 0)
@@ -282,15 +256,10 @@ const missingEntries = computed(() =>
 const previewPdfBytes = computed(() => {
   const entry = files.value.find(f => f.id === previewFileId.value);
   if (!entry || entry.pages.length === 0) return null;
-  // 取第一个页面的原始文件 bytes 用于预览
-  const pageRef = entry.pages[0];
-  const orig = originals.value.get(pageRef.originalFileId);
+  const orig = originals.value.get(entry.pages[0].originalFileId);
   return orig?.bytes || null;
 });
 
-/**
- * 计算显示列表
- */
 const displayItems = computed({
   get() {
     return files.value.map(entry => ({
@@ -298,6 +267,7 @@ const displayItems = computed({
       name: entry.name,
       numPages: entry.pages.length,
       pages: entry.pages,
+      deleted: entry.deleted || false,
       missingNames: getMissingOriginalNames(entry)
     }));
   },
@@ -306,9 +276,7 @@ const displayItems = computed({
       const draggedId = dragState.value.draggedId;
       const selectedIds = new Set();
       selectedItems.value.forEach(key => {
-        if (key.startsWith('file:')) {
-          selectedIds.add(key.replace('file:', ''));
-        }
+        if (key.startsWith('file:')) selectedIds.add(key.replace('file:', ''));
       });
 
       const targetIndex = newItems.findIndex(item => item.id === draggedId);
@@ -317,11 +285,8 @@ const displayItems = computed({
       const selectedItemsList = [];
       const otherItems = [];
       newItems.forEach(item => {
-        if (selectedIds.has(item.id)) {
-          selectedItemsList.push(item);
-        } else {
-          otherItems.push(item);
-        }
+        if (selectedIds.has(item.id)) selectedItemsList.push(item);
+        else otherItems.push(item);
       });
 
       const result = [];
@@ -333,9 +298,7 @@ const displayItems = computed({
         }
         result.push(otherItems[i]);
       }
-      if (!inserted) {
-        selectedItemsList.forEach(item => result.push(item));
-      }
+      if (!inserted) selectedItemsList.forEach(item => result.push(item));
 
       const orderedFiles = [];
       result.forEach(item => {
@@ -359,40 +322,29 @@ function triggerFileInput() {
 }
 
 function handleContentDragEnter(e) {
-  if (e.dataTransfer.types.includes('Files')) {
-    isDragover.value = true;
-  }
+  if (e.dataTransfer.types.includes('Files')) isDragover.value = true;
 }
 
 function handleContentDragOver(e) {
-  if (e.dataTransfer.types.includes('Files')) {
-    e.preventDefault();
-  }
+  if (e.dataTransfer.types.includes('Files')) e.preventDefault();
 }
 
 function handleContentDragLeave(e) {
-  if (e.relatedTarget === null || !e.currentTarget.contains(e.relatedTarget)) {
-    isDragover.value = false;
-  }
+  if (e.relatedTarget === null || !e.currentTarget.contains(e.relatedTarget)) isDragover.value = false;
 }
 
 async function handleContentDrop(e) {
   isDragover.value = false;
   e.preventDefault();
   e.stopPropagation();
-
   await addFiles(e.dataTransfer.files);
-  if (missingCount.value > 0) {
-    restoreDialogVisible.value = true;
-  }
+  if (missingCount.value > 0) restoreDialogVisible.value = true;
 }
 
 async function handleFileChange(e) {
   await addFiles(e.target.files);
   e.target.value = '';
-  if (missingCount.value > 0) {
-    restoreDialogVisible.value = true;
-  }
+  if (missingCount.value > 0) restoreDialogVisible.value = true;
 }
 
 function handleDragStart(evt) {
@@ -405,11 +357,7 @@ function handleDragStart(evt) {
 }
 
 function handleDragEnd() {
-  dragState.value = {
-    isDragging: false,
-    draggedId: null,
-    isDraggedSelected: false
-  };
+  dragState.value = { isDragging: false, draggedId: null, isDraggedSelected: false };
 }
 
 function openPreview(fileId, pageNum) {
@@ -423,9 +371,7 @@ function closePreview() {
 }
 
 function preventDragDefaults(e) {
-  if (e.dataTransfer.types.includes('Files')) {
-    e.preventDefault();
-  }
+  if (e.dataTransfer.types.includes('Files')) e.preventDefault();
 }
 
 function handleKeyDown(e) {

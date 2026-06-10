@@ -6,17 +6,19 @@
 <template>
   <div
     class="file-card"
-    :class="{ 'is-selected': selected, 'is-missing': missing }"
+    :class="{ 'is-selected': selected, 'is-missing': missing, 'is-deleted': deleted }"
     @click="$emit('select', $event)"
   >
-    <!-- 堆叠效果 -->
     <div class="file-card__stack">
       <div class="file-card__page file-card__page--back"></div>
       <div class="file-card__page file-card__page--middle"></div>
       <div class="file-card__page file-card__page--front">
         <canvas ref="canvasRef"></canvas>
-        <div v-if="missing" class="file-card__missing">
+        <div v-if="missing" class="file-card__overlay">
           <span>缺失: {{ missingNames.join(', ') }}</span>
+        </div>
+        <div v-else-if="deleted" class="file-card__overlay">
+          <span>已删除</span>
         </div>
       </div>
     </div>
@@ -41,36 +43,18 @@
       </el-tooltip>
     </div>
 
-    <!-- 操作按钮 -->
     <div class="file-card__actions">
       <el-tooltip content="展开为单页文件" placement="left">
-        <el-button
-          type="success"
-          :icon="Expand"
-          circle
-          size="small"
-          :disabled="missing"
-          @click.stop="$emit('expand')"
-        />
+        <el-button type="success" :icon="Expand" circle size="small" :disabled="missing || deleted" @click.stop="$emit('expand')" />
       </el-tooltip>
       <el-tooltip content="查看详情" placement="left">
-        <el-button
-          type="primary"
-          :icon="View"
-          circle
-          size="small"
-          :disabled="missing"
-          @click.stop="$emit('view')"
-        />
+        <el-button type="primary" :icon="View" circle size="small" :disabled="missing || deleted" @click.stop="$emit('view')" />
       </el-tooltip>
-      <el-tooltip content="删除文件" placement="left">
-        <el-button
-          type="danger"
-          :icon="Delete"
-          circle
-          size="small"
-          @click.stop="$emit('remove')"
-        />
+      <el-tooltip content="复制文件" placement="left">
+        <el-button :icon="CopyDocument" circle size="small" @click.stop="$emit('copy')" />
+      </el-tooltip>
+      <el-tooltip :content="deleted ? '取消删除' : '标记删除'" placement="left">
+        <el-button :type="deleted ? 'success' : 'warning'" :icon="Delete" circle size="small" @click.stop="$emit('delete')" />
       </el-tooltip>
     </div>
   </div>
@@ -78,36 +62,19 @@
 
 <script setup>
 import { ref, watch, onMounted, nextTick } from 'vue';
-import { Delete, View, Expand } from '@element-plus/icons-vue';
+import { Delete, View, Expand, CopyDocument } from '@element-plus/icons-vue';
 
 const props = defineProps({
-  name: {
-    type: String,
-    required: true
-  },
-  numPages: {
-    type: Number,
-    required: true
-  },
-  selected: {
-    type: Boolean,
-    default: false
-  },
-  missing: {
-    type: Boolean,
-    default: false
-  },
-  missingNames: {
-    type: Array,
-    default: () => []
-  },
-  firstPageKey: {
-    type: String,
-    default: ''
-  }
+  name: { type: String, required: true },
+  numPages: { type: Number, required: true },
+  selected: { type: Boolean, default: false },
+  missing: { type: Boolean, default: false },
+  missingNames: { type: Array, default: () => [] },
+  deleted: { type: Boolean, default: false },
+  firstPageKey: { type: String, default: '' }
 });
 
-const emit = defineEmits(['select', 'expand', 'view', 'remove', 'render', 'rename', 'editing-change']);
+const emit = defineEmits(['select', 'expand', 'view', 'delete', 'copy', 'render', 'rename', 'editing-change']);
 
 const canvasRef = ref(null);
 const hasRendered = ref(false);
@@ -115,27 +82,14 @@ const isEditing = ref(false);
 const editingName = ref('');
 const inputRef = ref(null);
 
-watch(() => props.missing, () => {
-  hasRendered.value = false;
-  nextTick(() => {
-    renderCover();
-  });
-});
+watch(() => props.missing, () => { hasRendered.value = false; nextTick(renderCover); });
+watch(() => props.deleted, () => { hasRendered.value = false; nextTick(renderCover); });
+watch(() => props.firstPageKey, () => { hasRendered.value = false; nextTick(renderCover); });
 
-watch(() => props.firstPageKey, () => {
-  hasRendered.value = false;
-  nextTick(() => {
-    renderCover();
-  });
-});
-
-onMounted(async () => {
-  await nextTick();
-  renderCover();
-});
+onMounted(async () => { await nextTick(); renderCover(); });
 
 function renderCover() {
-  if (canvasRef.value && !hasRendered.value && !props.missing) {
+  if (canvasRef.value && !hasRendered.value && !props.missing && !props.deleted) {
     hasRendered.value = true;
     emit('render', canvasRef.value);
   }
@@ -143,19 +97,14 @@ function renderCover() {
 
 function refreshCover() {
   hasRendered.value = false;
-  nextTick(() => {
-    renderCover();
-  });
+  nextTick(renderCover);
 }
 
 function startEdit() {
   editingName.value = props.name;
   isEditing.value = true;
   emit('editing-change', true);
-  nextTick(() => {
-    inputRef.value?.focus();
-    inputRef.value?.select();
-  });
+  nextTick(() => { inputRef.value?.focus(); inputRef.value?.select(); });
 }
 
 function cancelEdit() {
@@ -166,9 +115,7 @@ function cancelEdit() {
 
 function handleRename() {
   const newName = editingName.value.trim();
-  if (newName && newName !== props.name) {
-    emit('rename', newName);
-  }
+  if (newName && newName !== props.name) emit('rename', newName);
   isEditing.value = false;
   emit('editing-change', false);
 }
@@ -200,7 +147,13 @@ defineExpose({ refreshCover });
   border-color: #f56c6c;
 }
 
-.file-card__missing {
+.file-card.is-deleted {
+  opacity: 0.5;
+  border-color: #909399;
+  border-style: dashed;
+}
+
+.file-card__overlay {
   position: absolute;
   top: 0;
   left: 0;

@@ -1,6 +1,6 @@
 <!--
   组件名称: PageThumbnail
-  功能摘要: 单个PDF页面的缩略图展示，支持删除/恢复和点击预览
+  功能摘要: 单个PDF页面的缩略图展示，支持删除/恢复、复制和点击预览
   使用场景: PDF编辑器的页面网格列表
 -->
 <template>
@@ -10,15 +10,18 @@
   >
     <div class="page-thumbnail__canvas-wrapper">
       <canvas ref="canvasRef"></canvas>
-      <div v-if="missing" class="page-thumbnail__missing">
+      <div v-if="missing" class="page-thumbnail__overlay">
         <span>缺失: {{ missingNames.join(', ') }}</span>
+      </div>
+      <div v-else-if="deleted" class="page-thumbnail__overlay">
+        <span>已删除</span>
       </div>
     </div>
 
     <!-- 预览按钮 -->
     <el-tooltip content="预览页面" placement="left">
       <el-button
-        v-if="showPreview && !missing"
+        v-if="showPreview && !missing && !deleted"
         class="page-thumbnail__preview-btn"
         type="primary"
         :icon="ZoomIn"
@@ -49,17 +52,24 @@
           <template v-else>第 {{ pageNum }} 页</template>
         </span>
       </el-tooltip>
-      <el-tooltip :content="deleted ? '恢复页面' : '删除页面'" placement="bottom">
-        <el-button
-          :type="deleted ? 'success' : 'danger'"
-          size="small"
-          link
-          :disabled="missing"
-          @click.stop="$emit('toggle-delete')"
-        >
-          {{ deleted ? '恢复' : '删除' }}
-        </el-button>
-      </el-tooltip>
+      <div class="page-thumbnail__btns">
+        <el-tooltip v-if="showActions" content="复制" placement="bottom">
+          <el-button size="small" link @click.stop="$emit('copy')">
+            复制
+          </el-button>
+        </el-tooltip>
+        <el-tooltip :content="deleted ? '取消删除' : '标记删除'" placement="bottom">
+          <el-button
+            :type="deleted ? 'success' : 'danger'"
+            size="small"
+            link
+            :disabled="missing"
+            @click.stop="$emit('toggle-delete')"
+          >
+            {{ deleted ? '恢复' : '删除' }}
+          </el-button>
+        </el-tooltip>
+      </div>
     </div>
   </div>
 </template>
@@ -69,41 +79,18 @@ import { ref, onMounted, nextTick } from 'vue';
 import { ZoomIn } from '@element-plus/icons-vue';
 
 const props = defineProps({
-  pageNum: {
-    type: Number,
-    required: true
-  },
-  fileName: {
-    type: String,
-    default: ''
-  },
-  deleted: {
-    type: Boolean,
-    default: false
-  },
-  selected: {
-    type: Boolean,
-    default: false
-  },
-  missing: {
-    type: Boolean,
-    default: false
-  },
-  missingNames: {
-    type: Array,
-    default: () => []
-  },
-  showPreview: {
-    type: Boolean,
-    default: true
-  },
-  editable: {
-    type: Boolean,
-    default: true
-  }
+  pageNum: { type: Number, required: true },
+  fileName: { type: String, default: '' },
+  deleted: { type: Boolean, default: false },
+  selected: { type: Boolean, default: false },
+  missing: { type: Boolean, default: false },
+  missingNames: { type: Array, default: () => [] },
+  showPreview: { type: Boolean, default: true },
+  showActions: { type: Boolean, default: false },
+  editable: { type: Boolean, default: true }
 });
 
-const emit = defineEmits(['toggle-delete', 'render', 'preview', 'rename', 'editing-change']);
+const emit = defineEmits(['toggle-delete', 'copy', 'render', 'preview', 'rename', 'editing-change']);
 
 const canvasRef = ref(null);
 const isEditing = ref(false);
@@ -112,7 +99,7 @@ const inputRef = ref(null);
 
 onMounted(async () => {
   await nextTick();
-  if (canvasRef.value && !props.missing) {
+  if (canvasRef.value && !props.missing && !props.deleted) {
     emit('render', canvasRef.value);
   }
 });
@@ -122,10 +109,7 @@ function startEdit() {
   editingName.value = props.fileName;
   isEditing.value = true;
   emit('editing-change', true);
-  nextTick(() => {
-    inputRef.value?.focus();
-    inputRef.value?.select();
-  });
+  nextTick(() => { inputRef.value?.focus(); inputRef.value?.select(); });
 }
 
 function cancelEdit() {
@@ -136,9 +120,7 @@ function cancelEdit() {
 
 function handleRename() {
   const newName = editingName.value.trim();
-  if (newName && newName !== props.fileName) {
-    emit('rename', newName);
-  }
+  if (newName && newName !== props.fileName) emit('rename', newName);
   isEditing.value = false;
   emit('editing-change', false);
 }
@@ -159,8 +141,9 @@ function handleRename() {
 }
 
 .page-thumbnail.is-deleted {
-  opacity: 0.4;
-  border-color: #f56c6c;
+  opacity: 0.5;
+  border-color: #909399;
+  border-style: dashed;
 }
 
 .page-thumbnail.is-selected {
@@ -192,7 +175,7 @@ function handleRename() {
   height: auto;
 }
 
-.page-thumbnail__missing {
+.page-thumbnail__overlay {
   position: absolute;
   top: 0;
   left: 0;
@@ -257,6 +240,12 @@ function handleRename() {
 
 .page-thumbnail__page::before {
   content: "_";
+}
+
+.page-thumbnail__btns {
+  display: flex;
+  gap: 4px;
+  align-items: center;
 }
 
 .page-thumbnail__edit {
