@@ -44,6 +44,11 @@
         ghost-class="page-ghost"
         :disabled="isEditing"
         filter=".file-detail__edit-input"
+        :scroll="true"
+        :scroll-fn="scrollFn"
+        :scroll-sensitivity="scrollSensitivity"
+        :scroll-speed="scrollSpeed"
+        @start="handleDragStart"
         @end="handleDragEnd"
       >
         <template #item="{ element, index }">
@@ -81,6 +86,9 @@ import draggable from 'vuedraggable';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
 import { renderPageToCanvas } from '../services/pdfService';
+import { useDragScroll } from '../composables/useDragScroll';
+
+const { scrollFn, scrollSensitivity, scrollSpeed, onDragStart: scrollDragStart, onDragEnd: scrollDragEnd } = useDragScroll();
 
 const props = defineProps({
   file: {
@@ -151,7 +159,12 @@ async function handleRenderPage(pageRef, canvas) {
   }
 }
 
+function handleDragStart() {
+  scrollDragStart();
+}
+
 function handleDragEnd() {
+  scrollDragEnd();
   emit('update-pages', [...localPages.value]);
 }
 

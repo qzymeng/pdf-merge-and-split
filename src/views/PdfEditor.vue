@@ -85,6 +85,10 @@
             chosen-class="sortable-chosen"
             drag-class="sortable-drag"
             :animation="200"
+            :scroll="true"
+            :scroll-fn="scrollFn"
+            :scroll-sensitivity="scrollSensitivity"
+            :scroll-speed="scrollSpeed"
             :disabled="isEditingFile"
             @start="handleDragStart"
             @end="handleDragEnd"
@@ -189,6 +193,9 @@ import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
 import RestoreDialog from '../components/RestoreDialog.vue';
 import FileDetail from './FileDetail.vue';
 import { usePdf } from '../composables/usePdf';
+import { useDragScroll } from '../composables/useDragScroll';
+
+const { scrollFn, scrollSensitivity, scrollSpeed, onDragStart: scrollDragStart, onDragEnd: scrollDragEnd } = useDragScroll();
 
 const {
   originals,
@@ -354,10 +361,12 @@ function handleDragStart(evt) {
     draggedId,
     isDraggedSelected: selectedItems.value.has(`file:${draggedId}`)
   };
+  scrollDragStart();
 }
 
 function handleDragEnd() {
   dragState.value = { isDragging: false, draggedId: null, isDraggedSelected: false };
+  scrollDragEnd();
 }
 
 function openPreview(fileId, pageNum) {
