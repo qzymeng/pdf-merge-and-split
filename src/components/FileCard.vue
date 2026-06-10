@@ -100,6 +100,10 @@ const props = defineProps({
   missingNames: {
     type: Array,
     default: () => []
+  },
+  firstPageKey: {
+    type: String,
+    default: ''
   }
 });
 
@@ -112,6 +116,13 @@ const editingName = ref('');
 const inputRef = ref(null);
 
 watch(() => props.missing, () => {
+  hasRendered.value = false;
+  nextTick(() => {
+    renderCover();
+  });
+});
+
+watch(() => props.firstPageKey, () => {
   hasRendered.value = false;
   nextTick(() => {
     renderCover();

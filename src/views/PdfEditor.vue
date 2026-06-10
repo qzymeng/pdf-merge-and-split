@@ -115,6 +115,7 @@
                   :selected="isSelected(element.id)"
                   :missing="element.missingNames.length > 0"
                   :missing-names="element.missingNames"
+                  :first-page-key="`${element.pages[0]?.originalFileId ?? ''}_${element.pages[0]?.originalPageIndex ?? 0}`"
                   @select="(event) => handleFileClick(element.id, event)"
                   @expand="element.missingNames.length === 0 && toggleExpand(element.id)"
                   @view="element.missingNames.length === 0 && openFileDetail(element.id)"

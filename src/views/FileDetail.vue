@@ -39,7 +39,7 @@
     <main class="file-detail__main">
       <draggable
         v-model="localPages"
-        item-key="id"
+        :item-key="(el) => `${el.originalFileId}_${el.originalPageIndex}`"
         class="file-detail__grid"
         ghost-class="page-ghost"
         :disabled="isEditing"
