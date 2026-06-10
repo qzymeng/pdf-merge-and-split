@@ -120,21 +120,22 @@
                 />
               </div>
             </template>
+            <template #footer>
+              <!-- 添加文件按钮 -->
+              <div class="add-card" @click="triggerFileInput">
+                <input
+                  ref="fileInputRef"
+                  type="file"
+                  accept="application/pdf"
+                  multiple
+                  class="add-card__input"
+                  @change="handleFileChange"
+                />
+                <el-icon :size="48"><Plus /></el-icon>
+                <p>添加PDF文件</p>
+              </div>
+            </template>
           </draggable>
-
-          <!-- 添加文件按钮 -->
-          <div class="add-card" @click="triggerFileInput">
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept="application/pdf"
-              multiple
-              class="add-card__input"
-              @change="handleFileChange"
-            />
-            <el-icon :size="48"><Plus /></el-icon>
-            <p>添加PDF文件</p>
-          </div>
         </div>
 
         <div v-if="isDragover" class="drag-overlay">
