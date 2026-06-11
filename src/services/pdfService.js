@@ -5,10 +5,9 @@
  */
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-// 配置pdf.js worker（使用本地worker文件）
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+// 使用 CDN 加载 worker，避免服务器 .mjs MIME type 问题
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 // 缓存pdf.js文档实例，避免重复加载导致ArrayBuffer被转移
 let cachedPdfDoc = null;
