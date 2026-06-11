@@ -89,6 +89,8 @@
             :scroll-fn="scrollFn"
             :scroll-sensitivity="scrollSensitivity"
             :scroll-speed="scrollSpeed"
+            :force-fallback="true"
+            :fallback-on-body="true"
             :disabled="isEditingFile"
             @start="handleDragStart"
             @end="handleDragEnd"
