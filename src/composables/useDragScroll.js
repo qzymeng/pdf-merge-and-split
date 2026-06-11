@@ -60,11 +60,13 @@ export function useDragScroll() {
 
   function onDragStart() {
     dragging = true;
+    document.body.classList.add('is-dragging');
     updateSensitivity();
   }
 
   function onDragEnd() {
     dragging = false;
+    document.body.classList.remove('is-dragging');
   }
 
   onMounted(() => {

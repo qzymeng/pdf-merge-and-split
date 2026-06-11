@@ -10,6 +10,16 @@ body {
   color: #303133;
 }
 
+body.is-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
 #app {
   min-height: 100vh;
 }
