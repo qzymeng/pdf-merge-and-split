@@ -32,6 +32,14 @@ export function usePdf() {
   const selectedItems = ref(new Set());
   const viewingFileId = ref(null);
 
+  /**
+   * 批量更新文件条目（供撤销/重做使用）
+   */
+  function setFiles(newFiles) {
+    files.value = JSON.parse(JSON.stringify(newFiles));
+    saveMetadata(originals.value, files.value);
+  }
+
   const viewingFile = computed(() =>
     viewingFileId.value ? files.value.find(f => f.id === viewingFileId.value) : null
   );
@@ -658,6 +666,7 @@ export function usePdf() {
     renameFile,
     initFromStorage,
     restoreFiles,
-    removeMissing
+    removeMissing,
+    setFiles
   };
 }

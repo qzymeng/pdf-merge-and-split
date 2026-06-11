@@ -186,7 +186,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import FileCard from '../components/FileCard.vue';
@@ -196,6 +196,7 @@ import RestoreDialog from '../components/RestoreDialog.vue';
 import FileDetail from './FileDetail.vue';
 import { usePdf } from '../composables/usePdf';
 import { useDragScroll } from '../composables/useDragScroll';
+import { useHistory } from '../composables/useHistory';
 
 const { scrollFn, scrollSensitivity, scrollSpeed, onDragStart: scrollDragStart, onDragEnd: scrollDragEnd } = useDragScroll();
 
@@ -230,8 +231,18 @@ const {
   exportAll,
   initFromStorage,
   restoreFiles,
-  removeMissing
+  removeMissing,
+  setFiles
 } = usePdf();
+
+const history = useHistory(files, setFiles);
+
+// 监听文件列表变化并自动记录历史（除了初始化阶段）
+let initialized = false;
+watch(files, (newVal) => {
+  if (!initialized) return;
+  history.push(newVal);
+}, { deep: true });
 
 const fileInputRef = ref(null);
 const isDragover = ref(false);
@@ -387,6 +398,21 @@ function preventDragDefaults(e) {
 
 function handleKeyDown(e) {
   if (isEditingFile.value) return;
+
+  // 撤销 Ctrl + Z
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+    e.preventDefault();
+    history.undo();
+    return;
+  }
+
+  // 重做 Ctrl + Y 或 Ctrl + Shift + Z
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+    e.preventDefault();
+    history.redo();
+    return;
+  }
+
   if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
     e.preventDefault();
     selectAll();
@@ -406,7 +432,13 @@ onMounted(() => {
   window.addEventListener('dragover', preventDragDefaults);
   window.addEventListener('drop', preventDragDefaults);
   window.addEventListener('keydown', handleKeyDown);
+  
+  // 初始化数据
   initFromStorage();
+  
+  // 初始化历史栈并标记为已完成初始化，开始监听变更
+  history.init(files.value);
+  initialized = true;
 });
 
 onUnmounted(() => {
