@@ -20,6 +20,13 @@ body.is-dragging * {
   -webkit-user-select: none !important;
 }
 
+/* 拖拽时隐藏所有 Element Plus 的提示框和弹出层 */
+body.is-dragging .el-popper {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 #app {
   min-height: 100vh;
 }
