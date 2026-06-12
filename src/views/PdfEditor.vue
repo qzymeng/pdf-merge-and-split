@@ -17,7 +17,26 @@
 
     <div v-show="!viewingFile">
       <header class="pdf-editor__header">
-        <h1>PDF 页面编辑器</h1>
+        <div class="pdf-editor__left">
+          <h1>PDF 页面编辑器</h1>
+          <el-button-group>
+            <el-tooltip content="撤销 (Ctrl+Z)" placement="bottom">
+              <el-button 
+                :disabled="!history.canUndo()" 
+                :icon="RefreshLeft"
+                @click="history.undo()"
+              />
+            </el-tooltip>
+            <el-tooltip content="重做 (Ctrl+Y)" placement="bottom">
+              <el-button 
+                :disabled="!history.canRedo()" 
+                :icon="RefreshRight"
+                @click="history.redo()"
+              />
+            </el-tooltip>
+          </el-button-group>
+        </div>
+
         <div class="pdf-editor__actions">
           <el-tooltip content="取消所有选中的文件" placement="bottom">
             <el-button v-if="selectedItems.size > 0" @click="clearSelection">
@@ -187,7 +206,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
+import { Loading, Plus, UploadFilled, RefreshLeft, RefreshRight } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
@@ -472,6 +491,12 @@ onUnmounted(() => {
   padding-right: 20px;
   margin-left: -20px;
   margin-right: -20px;
+}
+
+.pdf-editor__left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
 }
 
 .pdf-editor__header h1 {
