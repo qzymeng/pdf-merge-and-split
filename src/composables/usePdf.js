@@ -84,10 +84,12 @@ export function usePdf() {
 
   /**
    * 添加PDF文件
+   * @returns {string[]} 重复文件名称列表
    */
   async function addFiles(fileList) {
     loading.value = true;
     error.value = null;
+    const duplicateNames = [];
 
     try {
       for (const file of fileList) {
@@ -100,10 +102,18 @@ export function usePdf() {
         // 1. 尝试匹配已有原始文件（按指纹）
         let matched = false;
         let matchedOrigId = null;
+        let isRestoring = false; // 标记是否是在恢复缺失文件
+
         for (const [id, orig] of originals.value) {
           if (orig.fingerprint &&
               orig.fingerprint.name === fp.name &&
               orig.fingerprint.size === fp.size) {
+            
+            // 如果原先 bytes 为空，说明是在恢复缺失文件
+            if (!orig.bytes) {
+              isRestoring = true;
+            }
+
             orig.bytes = bytes;
             orig.numPages = info.numPages;
             orig.fingerprint.lastModified = fp.lastModified;
@@ -130,6 +140,9 @@ export function usePdf() {
                 deleted: false
               }))
             });
+          } else if (!isRestoring) {
+            // 只有当不是在恢复缺失文件时，才认为是重复添加
+            duplicateNames.push(file.name);
           }
         }
 
@@ -163,6 +176,8 @@ export function usePdf() {
     } finally {
       loading.value = false;
     }
+
+    return duplicateNames;
   }
 
   /**

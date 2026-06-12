@@ -38,23 +38,23 @@
         </div>
 
         <div class="pdf-editor__actions">
-          <el-tooltip content="取消所有选中的文件" placement="bottom">
-            <el-button v-if="selectedItems.size > 0" @click="clearSelection">
+          <el-tooltip v-if="selectedItems.size > 0" content="取消所有选中的文件" placement="bottom">
+            <el-button @click="clearSelection">
               取消选择 ({{ selectedItems.size }})
             </el-button>
           </el-tooltip>
-          <el-tooltip content="选中所有文件" placement="bottom">
-            <el-button v-if="selectedItems.size > 0" @click="selectAll">
+          <el-tooltip v-if="selectedItems.size > 0" content="选中所有文件" placement="bottom">
+            <el-button @click="selectAll">
               全选
             </el-button>
           </el-tooltip>
-          <el-tooltip content="将选中的文件合并为一个PDF" placement="bottom">
-            <el-button v-if="canMerge" type="warning" :loading="loading" @click="mergeFiles">
+          <el-tooltip v-if="canMerge" content="将选中的文件合并为一个PDF" placement="bottom">
+            <el-button type="warning" :loading="loading" @click="mergeFiles">
               合并为一个PDF
             </el-button>
           </el-tooltip>
-          <el-tooltip content="彻底删除选中的文件（不可撤销）" placement="bottom">
-            <el-button v-if="selectedItems.size > 0" type="danger" @click="removeSelectedPermanent">
+          <el-tooltip v-if="selectedItems.size > 0" content="彻底删除选中的文件（不可撤销）" placement="bottom">
+            <el-button type="danger" @click="removeSelectedPermanent">
               彻底删除 ({{ selectedItems.size }})
             </el-button>
           </el-tooltip>
@@ -68,13 +68,13 @@
               导出所有PDF ({{ exportableFileCount }})
             </el-button>
           </el-tooltip>
-          <el-tooltip :content="`有 ${missingCount} 个文件缺失，请重新选择文件恢复`" placement="bottom">
-            <el-button v-if="missingCount > 0" type="danger" @click="restoreDialogVisible = true">
+          <el-tooltip v-if="missingCount > 0" :content="`有 ${missingCount} 个文件缺失，请重新选择文件恢复`" placement="bottom">
+            <el-button type="danger" @click="restoreDialogVisible = true">
               恢复文件 ({{ missingCount }})
             </el-button>
           </el-tooltip>
-          <el-tooltip content="清除缺失文件的记录" placement="bottom">
-            <el-button v-if="missingCount > 0" @click="removeMissing">
+          <el-tooltip v-if="missingCount > 0" content="清除缺失文件的记录" placement="bottom">
+            <el-button @click="removeMissing">
               清除缺失
             </el-button>
           </el-tooltip>
@@ -145,7 +145,7 @@
                   :deleted="element.deleted"
                   :show-actions="true"
                   @render="(canvas) => renderPage(element.id, 1, canvas)"
-                  @preview="!element.deleted && element.missingNames.length === 0 && openPreview(element.id, 1)"
+                  @preview="!element.deleted && element.missingNames.length === 0 && openPreview(element.id, (element.pages[0]?.originalPageIndex ?? 0) + 1)"
                   @click="handleFileClick(element.id, $event)"
                   @toggle-delete="toggleFileDelete(element.id)"
                   @copy="copyFile(element.id)"
@@ -200,6 +200,8 @@
         @close="restoreDialogVisible = false"
         @restore="restoreFiles"
       />
+
+      <ToastMessage ref="toastRef" :message="toastMessage" />
     </div>
   </div>
 </template>
@@ -212,6 +214,7 @@ import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
 import RestoreDialog from '../components/RestoreDialog.vue';
+import ToastMessage from '../components/ToastMessage.vue';
 import FileDetail from './FileDetail.vue';
 import { usePdf } from '../composables/usePdf';
 import { useDragScroll } from '../composables/useDragScroll';
@@ -272,6 +275,8 @@ const previewFileId = ref(null);
 const dragState = ref({ isDragging: false, draggedId: null, isDraggedSelected: false });
 const lastClickedFileId = ref(null);
 const isEditingFile = ref(false);
+const toastRef = ref(null);
+const toastMessage = ref('');
 
 function handleEditingChange(editing) {
   isEditingFile.value = editing;
@@ -376,14 +381,25 @@ async function handleContentDrop(e) {
   isDragover.value = false;
   e.preventDefault();
   e.stopPropagation();
-  await addFiles(e.dataTransfer.files);
+  const duplicates = await addFiles(e.dataTransfer.files);
+  showDuplicateToast(duplicates);
   if (missingCount.value > 0) restoreDialogVisible.value = true;
 }
 
 async function handleFileChange(e) {
-  await addFiles(e.target.files);
+  const duplicates = await addFiles(e.target.files);
+  showDuplicateToast(duplicates);
   e.target.value = '';
   if (missingCount.value > 0) restoreDialogVisible.value = true;
+}
+
+function showDuplicateToast(duplicates) {
+  if (duplicates.length === 0) return;
+  if (duplicates.length === 1) {
+    toastMessage.value = `文件 "${duplicates[0]}" 已经添加过，无需重复添加`;
+  } else {
+    toastMessage.value = `${duplicates.length} 个文件已经添加过，无需重复添加`;
+  }
 }
 
 function handleDragStart(evt) {

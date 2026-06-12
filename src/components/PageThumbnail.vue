@@ -19,9 +19,8 @@
     </div>
 
     <!-- 预览按钮 -->
-    <el-tooltip content="预览页面" placement="left">
+    <el-tooltip v-if="showPreview && !missing && !deleted" content="预览页面" placement="left">
       <el-button
-        v-if="showPreview && !missing && !deleted"
         class="page-thumbnail__preview-btn"
         type="primary"
         :icon="ZoomIn"
