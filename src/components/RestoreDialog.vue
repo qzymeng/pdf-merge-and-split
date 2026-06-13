@@ -7,8 +7,9 @@
   <el-dialog
     :model-value="visible"
     title="恢复缺失文件"
-    width="500px"
+    :width="dialogWidth"
     :close-on-click-modal="false"
+    class="restore-dialog-root"
     @close="$emit('close')"
   >
     <div class="restore-dialog">
@@ -56,7 +57,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { UploadFilled } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -74,6 +75,22 @@ const emit = defineEmits(['close', 'restore']);
 
 const inputRef = ref(null);
 const isDragover = ref(false);
+const isMobile = ref(false);
+
+const updateIsMobile = () => {
+  isMobile.value = window.innerWidth <= 768;
+};
+
+onMounted(() => {
+  updateIsMobile();
+  window.addEventListener('resize', updateIsMobile);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateIsMobile);
+});
+
+const dialogWidth = computed(() => isMobile.value ? '90%' : '500px');
 
 // 从所有缺失条目中提取去重的原始文件名
 const uniqueMissingNames = computed(() => {

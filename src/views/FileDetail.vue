@@ -224,6 +224,12 @@ function handleRename() {
   padding: 20px;
 }
 
+@media (max-width: 768px) {
+  .file-detail {
+    padding: 12px;
+  }
+}
+
 .file-detail__header {
   display: flex;
   justify-content: space-between;
@@ -231,6 +237,28 @@ function handleRename() {
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid #ebeef5;
+  position: sticky;
+  top: 0;
+  background-color: #fff;
+  z-index: 10;
+  padding-top: 16px;
+  margin-top: -20px;
+  padding-left: 20px;
+  padding-right: 20px;
+  margin-left: -20px;
+  margin-right: -20px;
+}
+
+@media (max-width: 768px) {
+  .file-detail__header {
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-left: -12px;
+    margin-right: -12px;
+    padding-top: 12px;
+    margin-top: -12px;
+    margin-bottom: 16px;
+  }
 }
 
 .file-detail__title {
@@ -250,6 +278,19 @@ function handleRename() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .file-detail__grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .file-detail__grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
 }
 
 .page-ghost {

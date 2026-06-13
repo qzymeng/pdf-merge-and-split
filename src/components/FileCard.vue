@@ -57,12 +57,17 @@
         <el-button :type="deleted ? 'success' : 'warning'" :icon="Delete" circle size="small" @click.stop="$emit('delete')" />
       </el-tooltip>
     </div>
+
+    <!-- 拖拽手柄: 仅在移动端显式使用，桌面端也可作为视觉提示 -->
+    <div class="file-card__handle drag-handle">
+      <el-icon><Rank /></el-icon>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, watch, onMounted, nextTick } from 'vue';
-import { Delete, View, Expand, CopyDocument } from '@element-plus/icons-vue';
+import { Delete, View, Expand, CopyDocument, Rank } from '@element-plus/icons-vue';
 
 const props = defineProps({
   name: { type: String, required: true },
@@ -257,6 +262,7 @@ defineExpose({ refreshCover });
   gap: 4px;
   opacity: 0;
   transition: opacity 0.2s;
+  z-index: 5;
 }
 
 .file-card:hover .file-card__actions {
@@ -270,5 +276,49 @@ defineExpose({ refreshCover });
 
 .file-card__edit .el-input {
   width: 100%;
+}
+
+.file-card__handle {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  color: #909399;
+  cursor: move;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.file-card:hover .file-card__handle {
+  opacity: 1;
+}
+
+@media (max-width: 768px) {
+  .file-card {
+    padding: 12px;
+  }
+  .file-card__actions {
+    opacity: 1;
+    top: 4px;
+    right: 4px;
+  }
+  .file-card__actions .el-button {
+    padding: 6px;
+  }
+  .file-card__handle {
+    opacity: 1;
+    bottom: 4px;
+    left: 4px;
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  }
 }
 </style>

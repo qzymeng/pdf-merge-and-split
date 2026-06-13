@@ -40,6 +40,11 @@
       </el-tooltip>
     </div>
 
+    <!-- 拖拽手柄: 仅在移动端显式使用，桌面端也可作为视觉提示 -->
+    <div class="page-thumbnail__handle drag-handle">
+      <el-icon><Rank /></el-icon>
+    </div>
+
     <div class="page-thumbnail__footer">
       <div v-if="isEditing && editable" class="page-thumbnail__edit">
         <el-input
@@ -80,7 +85,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
-import { ZoomIn, Delete, CopyDocument } from '@element-plus/icons-vue';
+import { ZoomIn, Delete, CopyDocument, Rank } from '@element-plus/icons-vue';
 
 const props = defineProps({
   pageNum: { type: Number, required: true },
@@ -203,6 +208,7 @@ function handleRename() {
   right: 16px;
   opacity: 0;
   transition: opacity 0.2s;
+  z-index: 5;
 }
 
 .page-thumbnail:hover .page-thumbnail__preview-btn {
@@ -224,6 +230,7 @@ function handleRename() {
   gap: 4px;
   opacity: 0;
   transition: opacity 0.2s;
+  z-index: 5;
 }
 
 .page-thumbnail:hover .page-thumbnail__actions {
@@ -282,11 +289,69 @@ function handleRename() {
   width: 100%;
 }
 
+.page-thumbnail__handle {
+  position: absolute;
+  bottom: 48px;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  color: #909399;
+  cursor: move;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.page-thumbnail:hover .page-thumbnail__handle {
+  opacity: 1;
+}
+
 .page-thumbnail__label--editable {
   cursor: pointer;
 }
 
 .page-thumbnail__label--editable:hover {
   color: #409eff;
+}
+
+@media (max-width: 768px) {
+  .page-thumbnail {
+    padding: 12px;
+  }
+  .page-thumbnail__preview-btn,
+  .page-thumbnail__actions {
+    opacity: 1;
+  }
+  .page-thumbnail__preview-btn {
+    top: 4px;
+    right: 4px;
+    padding: 6px;
+  }
+  .page-thumbnail:has(.page-thumbnail__actions) .page-thumbnail__preview-btn {
+    left: 4px;
+  }
+  .page-thumbnail__actions {
+    top: 4px;
+    right: 4px;
+  }
+  .page-thumbnail__actions .el-button {
+    padding: 6px;
+  }
+  .page-thumbnail__canvas-wrapper {
+    min-height: 140px;
+  }
+  .page-thumbnail__handle {
+    opacity: 1;
+    bottom: 44px;
+    left: 4px;
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  }
 }
 </style>

@@ -16,70 +16,25 @@
     />
 
     <div v-show="!viewingFile">
-      <header class="pdf-editor__header">
-        <div class="pdf-editor__left">
-          <h1>PDF 页面编辑器</h1>
-          <el-button-group>
-            <el-tooltip content="撤销 (Ctrl+Z)" placement="bottom">
-              <el-button 
-                :disabled="!history.canUndo()" 
-                :icon="RefreshLeft"
-                @click="history.undo()"
-              />
-            </el-tooltip>
-            <el-tooltip content="重做 (Ctrl+Y)" placement="bottom">
-              <el-button 
-                :disabled="!history.canRedo()" 
-                :icon="RefreshRight"
-                @click="history.redo()"
-              />
-            </el-tooltip>
-          </el-button-group>
-        </div>
-
-        <div class="pdf-editor__actions">
-          <el-tooltip v-if="selectedItems.size > 0" content="取消所有选中的文件" placement="bottom">
-            <el-button @click="clearSelection">
-              取消选择 ({{ selectedItems.size }})
-            </el-button>
-          </el-tooltip>
-          <el-tooltip v-if="selectedItems.size > 0" content="选中所有文件" placement="bottom">
-            <el-button @click="selectAll">
-              全选
-            </el-button>
-          </el-tooltip>
-          <el-tooltip v-if="canMerge" content="将选中的文件合并为一个PDF" placement="bottom">
-            <el-button type="warning" :loading="loading" @click="mergeFiles">
-              合并为一个PDF
-            </el-button>
-          </el-tooltip>
-          <el-tooltip v-if="selectedItems.size > 0" content="彻底删除选中的文件（不可撤销）" placement="bottom">
-            <el-button type="danger" @click="removeSelectedPermanent">
-              彻底删除 ({{ selectedItems.size }})
-            </el-button>
-          </el-tooltip>
-          <el-tooltip content="导出所有可导出的PDF文件" placement="bottom">
-            <el-button
-              type="primary"
-              :disabled="exportableFileCount === 0"
-              :loading="loading"
-              @click="exportAll"
-            >
-              导出所有PDF ({{ exportableFileCount }})
-            </el-button>
-          </el-tooltip>
-          <el-tooltip v-if="missingCount > 0" :content="`有 ${missingCount} 个文件缺失，请重新选择文件恢复`" placement="bottom">
-            <el-button type="danger" @click="restoreDialogVisible = true">
-              恢复文件 ({{ missingCount }})
-            </el-button>
-          </el-tooltip>
-          <el-tooltip v-if="missingCount > 0" content="清除缺失文件的记录" placement="bottom">
-            <el-button @click="removeMissing">
-              清除缺失
-            </el-button>
-          </el-tooltip>
-        </div>
-      </header>
+      <AppHeader
+        :undo-disabled="!history.canUndo()"
+        :redo-disabled="!history.canRedo()"
+        :selected-count="selectedItems.size"
+        :missing-count="missingCount"
+        :can-merge="canMerge"
+        :exportable-count="exportableFileCount"
+        :loading="loading"
+        :export-disabled="exportableFileCount === 0"
+        @undo="history.undo()"
+        @redo="history.redo()"
+        @clear-selection="clearSelection"
+        @select-all="selectAll"
+        @merge="mergeFiles"
+        @remove-permanent="removeSelectedPermanent"
+        @open-restore="restoreDialogVisible = true"
+        @clear-missing="removeMissing"
+        @export-all="exportAll"
+      />
 
       <main class="pdf-editor__main">
         <div v-if="loading" class="pdf-editor__loading">
@@ -103,6 +58,8 @@
             ghost-class="sortable-ghost"
             chosen-class="sortable-chosen"
             drag-class="sortable-drag"
+            draggable=".grid-item"
+            :handle="isMobile ? '.drag-handle' : undefined"
             :animation="200"
             :scroll="true"
             :scroll-fn="scrollFn"
@@ -208,8 +165,9 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Loading, Plus, UploadFilled, RefreshLeft, RefreshRight } from '@element-plus/icons-vue';
+import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
+import AppHeader from '../components/AppHeader.vue';
 import FileCard from '../components/FileCard.vue';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
@@ -277,6 +235,11 @@ const lastClickedFileId = ref(null);
 const isEditingFile = ref(false);
 const toastRef = ref(null);
 const toastMessage = ref('');
+const isMobile = ref(false);
+
+function updateIsMobile() {
+  isMobile.value = window.innerWidth <= 768;
+}
 
 function handleEditingChange(editing) {
   isEditingFile.value = editing;
@@ -467,6 +430,8 @@ onMounted(() => {
   window.addEventListener('dragover', preventDragDefaults);
   window.addEventListener('drop', preventDragDefaults);
   window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('resize', updateIsMobile);
+  updateIsMobile();
   
   // 初始化数据
   initFromStorage();
@@ -480,6 +445,7 @@ onUnmounted(() => {
   window.removeEventListener('dragover', preventDragDefaults);
   window.removeEventListener('drop', preventDragDefaults);
   window.removeEventListener('keydown', handleKeyDown);
+  window.removeEventListener('resize', updateIsMobile);
 });
 </script>
 
@@ -490,41 +456,10 @@ onUnmounted(() => {
   padding: 20px;
 }
 
-.pdf-editor__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #ebeef5;
-  position: sticky;
-  top: 0;
-  background-color: #fff;
-  z-index: 10;
-  padding-top: 16px;
-  margin-top: -20px;
-  padding-left: 20px;
-  padding-right: 20px;
-  margin-left: -20px;
-  margin-right: -20px;
-}
-
-.pdf-editor__left {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.pdf-editor__header h1 {
-  margin: 0;
-  font-size: 20px;
-  color: #303133;
-}
-
-.pdf-editor__actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+@media (max-width: 768px) {
+  .pdf-editor {
+    padding: 12px;
+  }
 }
 
 .pdf-editor__loading {
@@ -565,6 +500,19 @@ onUnmounted(() => {
   margin-bottom: 20px;
 }
 
+@media (max-width: 768px) {
+  .pdf-editor__grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .pdf-editor__grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}
+
 .grid-item {
   min-width: 0;
 }
@@ -595,6 +543,15 @@ onUnmounted(() => {
   cursor: pointer;
   transition: border-color 0.3s, background-color 0.3s;
   color: #909399;
+}
+
+@media (max-width: 768px) {
+  .add-card {
+    min-height: 160px;
+  }
+  .add-card .el-icon {
+    font-size: 32px !important;
+  }
 }
 
 .add-card:hover {

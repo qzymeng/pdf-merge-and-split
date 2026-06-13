@@ -8,11 +8,15 @@
     :model-value="visible"
     :title="`第 ${pageNum} 页预览`"
     :width="dialogWidth"
-    top="5vh"
+    top="0"
+    class="pdf-preview-dialog"
+    :fullscreen="isMobile"
     @close="$emit('close')"
   >
     <div class="preview-container">
-      <canvas ref="canvasRef"></canvas>
+      <div class="preview-scroll">
+        <canvas ref="canvasRef"></canvas>
+      </div>
     </div>
 
     <!-- 固定在右下角的缩放控制条 -->
@@ -34,7 +38,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, computed } from 'vue';
+import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { renderPageToCanvas } from '../services/pdfService';
 
 const props = defineProps({
@@ -57,9 +61,26 @@ const emit = defineEmits(['close']);
 const canvasRef = ref(null);
 const zoomPercent = ref(80);
 const isRendering = ref(false);
+const isMobile = ref(false);
+
+const updateIsMobile = () => {
+  isMobile.value = window.innerWidth <= 768;
+};
+
+onMounted(() => {
+  updateIsMobile();
+  window.addEventListener('resize', updateIsMobile);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateIsMobile);
+});
 
 // 根据缩放百分比计算弹窗宽度
-const dialogWidth = computed(() => `${zoomPercent.value}%`);
+const dialogWidth = computed(() => {
+  if (isMobile.value) return '95%';
+  return `${zoomPercent.value}%`;
+});
 
 watch(() => props.visible, async (newVal) => {
   if (newVal && props.pdfBytes && props.pageNum) {
@@ -88,31 +109,72 @@ async function renderPreview() {
 </script>
 
 <style scoped>
+/* 深度选择器修改 el-dialog 内部样式实现垂直居中 */
+:deep(.el-dialog.pdf-preview-dialog) {
+  display: flex;
+  flex-direction: column;
+  margin: 0 !important;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-height: 90vh;
+}
+
+:deep(.el-dialog.pdf-preview-dialog.is-fullscreen) {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none;
+  transform: none;
+  top: 0;
+  left: 0;
+}
+
+:deep(.el-dialog__body) {
+  flex: 1;
+  overflow: hidden;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .preview-container {
+  flex: 1;
   display: flex;
   justify-content: center;
-  align-items: flex-start;
+  align-items: center;
   background: #f5f7fa;
-  border-radius: 4px;
-  padding: 16px;
+  overflow: hidden;
+  padding: 20px;
+}
+
+.preview-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .preview-container canvas {
-  width: 100%;
+  max-width: 100%;
   height: auto;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  background: white;
 }
 
 .zoom-control {
   position: fixed;
-  bottom: 40px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  background: #303133;
+  background: rgba(48, 49, 51, 0.9);
+  backdrop-filter: blur(4px);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   z-index: 9999;
@@ -148,5 +210,20 @@ async function renderPreview() {
 
 .zoom-control :deep(.el-slider__button) {
   border-color: #409eff;
+}
+
+@media (max-width: 768px) {
+  .preview-container {
+    padding: 10px;
+  }
+  .zoom-control {
+    bottom: 20px;
+    width: 90%;
+    max-width: 320px;
+  }
+  .zoom-control__slider {
+    flex: 1;
+    width: auto;
+  }
 }
 </style>
