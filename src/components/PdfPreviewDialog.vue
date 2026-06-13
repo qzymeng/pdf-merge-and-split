@@ -8,14 +8,12 @@
     :model-value="visible"
     :title="`第 ${pageNum} 页预览`"
     :width="dialogWidth"
-    top="0"
     class="pdf-preview-dialog"
-    :fullscreen="isMobile"
     @close="$emit('close')"
   >
     <div class="preview-container">
       <div class="preview-scroll">
-        <canvas ref="canvasRef"></canvas>
+        <canvas ref="canvasRef" :style="canvasStyle"></canvas>
       </div>
     </div>
 
@@ -76,23 +74,33 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateIsMobile);
 });
 
-// 根据缩放百分比计算弹窗宽度
+// 桌面端缩放：改变弹窗宽度；移动端：弹窗固定95%，缩放内部canvas
 const dialogWidth = computed(() => {
   if (isMobile.value) return '95%';
   return `${zoomPercent.value}%`;
 });
 
+// 移动端内部缩放样式
+const canvasStyle = computed(() => {
+  if (isMobile.value) {
+    // 30 -> 100%, 100 -> 250%
+    const scale = 100 + ((zoomPercent.value - 30) / 70) * 150;
+    return `width: ${scale}% !important; max-width: none !important;`;
+  }
+  return '';
+});
+
 watch(() => props.visible, async (newVal) => {
   if (newVal && props.pdfBytes && props.pageNum) {
-    zoomPercent.value = 80;
+    // 打开时默认缩放
+    zoomPercent.value = isMobile.value ? 30 : 80; 
     await nextTick();
     await renderPreview();
   }
 });
 
-// 实时响应滑动条变化
 function handleZoomInput() {
-  // 弹窗大小由dialogWidth自动控制，无需额外操作
+  // 响应滑动条变化
 }
 
 async function renderPreview() {
@@ -100,7 +108,7 @@ async function renderPreview() {
 
   isRendering.value = true;
   try {
-    // 使用固定缩放比例渲染，让canvas自适应容器
+    // 使用更高清的缩放比例渲染基础画布，避免放大后模糊
     await renderPageToCanvas(props.pdfBytes, props.pageNum, canvasRef.value, 1.5);
   } finally {
     isRendering.value = false;
@@ -109,7 +117,7 @@ async function renderPreview() {
 </script>
 
 <style scoped>
-/* 深度选择器修改 el-dialog 内部样式实现垂直居中 */
+/* 强制弹窗垂直居中，高度自适应内容 */
 :deep(.el-dialog.pdf-preview-dialog) {
   display: flex;
   flex-direction: column;
@@ -118,20 +126,11 @@ async function renderPreview() {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  max-height: 90vh;
-}
-
-:deep(.el-dialog.pdf-preview-dialog.is-fullscreen) {
-  width: 100% !important;
-  height: 100% !important;
-  max-height: none;
-  transform: none;
-  top: 0;
-  left: 0;
+  max-height: 90vh; /* 限制最大高度 */
+  border-radius: 8px;
 }
 
 :deep(.el-dialog__body) {
-  flex: 1;
   overflow: hidden;
   padding: 0;
   display: flex;
@@ -139,22 +138,21 @@ async function renderPreview() {
 }
 
 .preview-container {
-  flex: 1;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
   background: #f5f7fa;
   overflow: hidden;
-  padding: 20px;
+  padding: 16px;
+  border-radius: 0 0 8px 8px;
 }
 
 .preview-scroll {
   width: 100%;
-  height: 100%;
+  max-height: calc(90vh - 120px); /* 限制内部滚动，留出头部和缩放条空间 */
   overflow: auto;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  text-align: center; /* 使较小的 canvas 居中 */
+  -webkit-overflow-scrolling: touch;
 }
 
 .preview-container canvas {
@@ -162,6 +160,7 @@ async function renderPreview() {
   height: auto;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
   background: white;
+  transition: width 0.1s ease;
 }
 
 .zoom-control {

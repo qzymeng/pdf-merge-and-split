@@ -282,24 +282,27 @@ defineExpose({ refreshCover });
   position: absolute;
   bottom: 8px;
   left: 8px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: flex;
   justify-content: center;
   align-items: center;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  color: #909399;
+  background: #409eff;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
   cursor: move;
   z-index: 5;
   opacity: 0;
-  transition: opacity 0.2s;
+  pointer-events: none; /* 桌面端不仅隐藏，还防止遮挡事件 */
+  transition: opacity 0.2s, background-color 0.2s;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.4);
 }
 
-.file-card:hover .file-card__handle {
+/* 移除这部分，保持桌面端悬停不显示 */
+/* .file-card:hover .file-card__handle {
   opacity: 1;
-}
+} */
 
 @media (max-width: 768px) {
   .file-card {
@@ -315,10 +318,9 @@ defineExpose({ refreshCover });
   }
   .file-card__handle {
     opacity: 1;
+    pointer-events: auto; /* 移动端恢复可交互 */
     bottom: 4px;
     left: 4px;
-    background: #fff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
   }
 }
 </style>

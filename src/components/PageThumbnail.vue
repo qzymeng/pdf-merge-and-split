@@ -293,24 +293,27 @@ function handleRename() {
   position: absolute;
   bottom: 48px;
   left: 8px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: flex;
   justify-content: center;
   align-items: center;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  color: #909399;
+  background: #409eff;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
   cursor: move;
   z-index: 5;
   opacity: 0;
-  transition: opacity 0.2s;
+  pointer-events: none; /* 桌面端不仅隐藏，还防止遮挡事件 */
+  transition: opacity 0.2s, background-color 0.2s;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.4);
 }
 
-.page-thumbnail:hover .page-thumbnail__handle {
+/* 移除桌面端悬停显示 */
+/* .page-thumbnail:hover .page-thumbnail__handle {
   opacity: 1;
-}
+} */
 
 .page-thumbnail__label--editable {
   cursor: pointer;
@@ -348,10 +351,9 @@ function handleRename() {
   }
   .page-thumbnail__handle {
     opacity: 1;
+    pointer-events: auto; /* 移动端恢复可交互 */
     bottom: 44px;
     left: 4px;
-    background: #fff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
   }
 }
 </style>
