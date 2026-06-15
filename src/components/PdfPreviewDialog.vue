@@ -9,6 +9,8 @@
     :title="`第 ${pageNum} 页预览`"
     :width="dialogWidth"
     class="pdf-preview-dialog"
+    :align-center="isMobile"
+    destroy-on-close
     @close="$emit('close')"
   >
     <div class="preview-container">
@@ -16,9 +18,11 @@
         <canvas ref="canvasRef" :style="canvasStyle"></canvas>
       </div>
     </div>
+  </el-dialog>
 
-    <!-- 固定在右下角的缩放控制条 -->
-    <div class="zoom-control">
+  <!-- 挂载到 body，确保缩放条始终相对浏览器视口固定。 -->
+  <teleport to="body">
+    <div v-if="visible" class="zoom-control">
       <span class="zoom-control__label">-</span>
       <el-slider
         v-model="zoomPercent"
@@ -27,12 +31,11 @@
         :step="1"
         :show-tooltip="false"
         class="zoom-control__slider"
-        @input="handleZoomInput"
       />
       <span class="zoom-control__label">+</span>
       <span class="zoom-control__value">{{ zoomPercent }}%</span>
     </div>
-  </el-dialog>
+  </teleport>
 </template>
 
 <script setup>
@@ -59,7 +62,7 @@ const emit = defineEmits(['close']);
 const canvasRef = ref(null);
 const zoomPercent = ref(80);
 const isRendering = ref(false);
-const isMobile = ref(false);
+const isMobile = ref(window.innerWidth <= 768);
 
 const updateIsMobile = () => {
   isMobile.value = window.innerWidth <= 768;
@@ -74,34 +77,31 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateIsMobile);
 });
 
-// 桌面端缩放：改变弹窗宽度；移动端：弹窗固定95%，缩放内部canvas
+// 桌面端通过弹窗宽度呈现缩放，移动端固定弹窗宽度并允许画布横向滚动。
 const dialogWidth = computed(() => {
-  if (isMobile.value) return '95%';
-  return `${zoomPercent.value}%`;
+  if (isMobile.value) return 'calc(100vw - 24px)';
+  return `${Math.min(1120, Math.max(560, window.innerWidth * zoomPercent.value / 100))}px`;
 });
 
-// 移动端内部缩放样式
 const canvasStyle = computed(() => {
   if (isMobile.value) {
-    // 30 -> 100%, 100 -> 250%
     const scale = 100 + ((zoomPercent.value - 30) / 70) * 150;
-    return `width: ${scale}% !important; max-width: none !important;`;
+    return {
+      width: `${scale}%`,
+      maxWidth: 'none'
+    };
   }
-  return '';
+  return {};
 });
 
 watch(() => props.visible, async (newVal) => {
   if (newVal && props.pdfBytes && props.pageNum) {
-    // 打开时默认缩放
-    zoomPercent.value = isMobile.value ? 30 : 80; 
+    updateIsMobile();
+    zoomPercent.value = isMobile.value ? 30 : 80;
     await nextTick();
     await renderPreview();
   }
 });
-
-function handleZoomInput() {
-  // 响应滑动条变化
-}
 
 async function renderPreview() {
   if (!canvasRef.value || !props.pdfBytes || isRendering.value) return;
@@ -117,24 +117,20 @@ async function renderPreview() {
 </script>
 
 <style scoped>
-/* 强制弹窗垂直居中，高度自适应内容 */
-:deep(.el-dialog.pdf-preview-dialog) {
-  display: flex;
-  flex-direction: column;
-  margin: 0 !important;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  max-height: 90vh; /* 限制最大高度 */
+:global(.el-dialog.pdf-preview-dialog) {
+  max-width: calc(100vw - 32px);
   border-radius: 8px;
+  overflow: hidden;
 }
 
-:deep(.el-dialog__body) {
-  overflow: hidden;
+:global(.pdf-preview-dialog .el-dialog__header) {
+  margin-right: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+:global(.pdf-preview-dialog .el-dialog__body) {
   padding: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .preview-container {
@@ -142,20 +138,19 @@ async function renderPreview() {
   justify-content: center;
   align-items: flex-start;
   background: #f5f7fa;
-  overflow: hidden;
   padding: 16px;
-  border-radius: 0 0 8px 8px;
 }
 
 .preview-scroll {
   width: 100%;
-  max-height: calc(90vh - 120px); /* 限制内部滚动，留出头部和缩放条空间 */
-  overflow: auto;
-  text-align: center; /* 使较小的 canvas 居中 */
-  -webkit-overflow-scrolling: touch;
+  overflow: visible;
+  padding-bottom: 72px;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .preview-container canvas {
+  display: inline-block;
   max-width: 100%;
   height: auto;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
@@ -165,18 +160,19 @@ async function renderPreview() {
 
 .zoom-control {
   position: fixed;
-  bottom: 24px;
   left: 50%;
-  transform: translateX(-50%);
+  bottom: 24px;
+  z-index: 3000;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: min(calc(100vw - 32px), 360px);
   padding: 8px 16px;
-  background: rgba(48, 49, 51, 0.9);
-  backdrop-filter: blur(4px);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  z-index: 9999;
+  background: rgba(48, 49, 51, 0.92);
+  backdrop-filter: blur(6px);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+  transform: translateX(-50%);
 }
 
 .zoom-control__label {
@@ -194,13 +190,12 @@ async function renderPreview() {
   color: #409eff;
   font-size: 14px;
   font-weight: 500;
-  min-width: 40px;
+  min-width: 44px;
   text-align: center;
 }
 
-/* 覆盖Element Plus滑动条样式 */
 .zoom-control :deep(.el-slider__runway) {
-  background-color: #4c4d4f;
+  background-color: #606266;
 }
 
 .zoom-control :deep(.el-slider__bar) {
@@ -212,14 +207,48 @@ async function renderPreview() {
 }
 
 @media (max-width: 768px) {
+  :global(.el-dialog.pdf-preview-dialog) {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    border-radius: 10px;
+  }
+
+  :global(.pdf-preview-dialog .el-dialog__header) {
+    padding: 14px 16px;
+  }
+
+  :global(.pdf-preview-dialog .el-dialog__body) {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
   .preview-container {
-    padding: 10px;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+    padding: 8px;
   }
+
+  .preview-scroll {
+    height: 100%;
+    overflow: auto;
+    padding-bottom: 72px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
   .zoom-control {
-    bottom: 20px;
-    width: 90%;
-    max-width: 320px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: min(calc(100vw - 32px), 360px);
   }
+
   .zoom-control__slider {
     flex: 1;
     width: auto;

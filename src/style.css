@@ -27,6 +27,12 @@ body.is-dragging .el-popper {
   pointer-events: none !important;
 }
 
+/* fallback 克隆中的按钮和 SVG 不能参与命中检测，否则移动端无法识别换位目标。 */
+.sortable-fallback,
+.sortable-fallback * {
+  pointer-events: none !important;
+}
+
 #app {
   min-height: 100vh;
 }

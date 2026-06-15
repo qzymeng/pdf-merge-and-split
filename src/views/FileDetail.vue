@@ -44,18 +44,20 @@
         ghost-class="page-ghost"
         drag-class="page-drag"
         :disabled="isEditing"
+        :handle="isMobile ? '.drag-handle' : undefined"
         filter=".file-detail__edit-input"
+        :fallback-tolerance="4"
         :scroll="true"
         :scroll-fn="scrollFn"
         :scroll-sensitivity="scrollSensitivity"
         :scroll-speed="scrollSpeed"
-        :force-fallback="true"
-        :fallback-on-body="true"
+        :force-fallback="isMobile"
+        :fallback-on-body="isMobile"
         @start="handleDragStart"
         @end="handleDragEnd"
       >
         <template #item="{ element, index }">
-          <div @click="openPreview(index)">
+          <div class="file-detail__page" @click="handlePageClick(index)">
             <PageThumbnail
               :page-num="element.originalPageIndex + 1"
               :file-name="file.name"
@@ -83,7 +85,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import PageThumbnail from '../components/PageThumbnail.vue';
@@ -122,6 +124,22 @@ const inputRef = ref(null);
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewPageIndex = ref(0);
+const isMobile = ref(window.innerWidth <= 768);
+const isDragging = ref(false);
+const suppressClick = ref(false);
+
+function updateIsMobile() {
+  isMobile.value = window.innerWidth <= 768;
+}
+
+onMounted(() => {
+  updateIsMobile();
+  window.addEventListener('resize', updateIsMobile);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateIsMobile);
+});
 
 // 监听 file 变化，更新本地页面
 watch(() => props.file, (newFile) => {
@@ -163,12 +181,18 @@ async function handleRenderPage(pageRef, canvas) {
 }
 
 function handleDragStart() {
+  isDragging.value = true;
+  suppressClick.value = true;
   scrollDragStart();
 }
 
 function handleDragEnd() {
   scrollDragEnd();
   emit('update-pages', [...localPages.value]);
+  isDragging.value = false;
+  window.setTimeout(() => {
+    suppressClick.value = false;
+  }, 0);
 }
 
 function handleToggleDelete(pageIndex) {
@@ -188,6 +212,11 @@ function openPreview(pageIndex) {
   previewPageIndex.value = pageIndex;
   previewPageNum.value = pageRef.originalPageIndex + 1;
   previewVisible.value = true;
+}
+
+function handlePageClick(pageIndex) {
+  if (isDragging.value || suppressClick.value) return;
+  openPreview(pageIndex);
 }
 
 function closePreview() {
@@ -280,10 +309,22 @@ function handleRename() {
   gap: 16px;
 }
 
+.file-detail__page {
+  min-width: 0;
+}
+
 @media (max-width: 768px) {
   .file-detail__grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 12px;
+  }
+
+  .file-detail__page {
+    touch-action: pan-y;
+  }
+
+  .file-detail__page :deep(.drag-handle) {
+    touch-action: none;
   }
 }
 

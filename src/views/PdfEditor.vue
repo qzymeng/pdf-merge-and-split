@@ -61,12 +61,13 @@
             draggable=".grid-item"
             :handle="isMobile ? '.drag-handle' : undefined"
             :animation="200"
+            :fallback-tolerance="4"
             :scroll="true"
             :scroll-fn="scrollFn"
             :scroll-sensitivity="scrollSensitivity"
             :scroll-speed="scrollSpeed"
-            :force-fallback="true"
-            :fallback-on-body="true"
+            :force-fallback="isMobile"
+            :fallback-on-body="isMobile"
             :disabled="isEditingFile"
             @start="handleDragStart"
             @end="handleDragEnd"
@@ -231,11 +232,12 @@ const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewFileId = ref(null);
 const dragState = ref({ isDragging: false, draggedId: null, isDraggedSelected: false });
+const suppressCardClick = ref(false);
 const lastClickedFileId = ref(null);
 const isEditingFile = ref(false);
 const toastRef = ref(null);
 const toastMessage = ref('');
-const isMobile = ref(false);
+const isMobile = ref(window.innerWidth <= 768);
 
 function updateIsMobile() {
   isMobile.value = window.innerWidth <= 768;
@@ -367,6 +369,7 @@ function showDuplicateToast(duplicates) {
 
 function handleDragStart(evt) {
   const draggedId = displayItems.value[evt.oldIndex]?.id;
+  suppressCardClick.value = true;
   dragState.value = {
     isDragging: true,
     draggedId,
@@ -378,6 +381,9 @@ function handleDragStart(evt) {
 function handleDragEnd() {
   dragState.value = { isDragging: false, draggedId: null, isDraggedSelected: false };
   scrollDragEnd();
+  window.setTimeout(() => {
+    suppressCardClick.value = false;
+  }, 0);
 }
 
 function openPreview(fileId, pageNum) {
@@ -418,6 +424,8 @@ function handleKeyDown(e) {
 }
 
 function handleFileClick(fileId, event) {
+  if (dragState.value.isDragging || suppressCardClick.value) return;
+
   if (event.shiftKey && lastClickedFileId.value) {
     selectRange(lastClickedFileId.value, fileId);
   } else {
@@ -515,6 +523,16 @@ onUnmounted(() => {
 
 .grid-item {
   min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .grid-item {
+    touch-action: pan-y;
+  }
+
+  .grid-item :deep(.drag-handle) {
+    touch-action: none;
+  }
 }
 
 .sortable-ghost {
