@@ -75,14 +75,14 @@
             <template #item="{ element }">
               <div class="grid-item">
                 <FileCard
-                  v-if="element.numPages > 1"
+                  v-if="element.pages.length > 1"
                   :name="element.name"
                   :num-pages="element.numPages"
                   :selected="isSelected(element.id)"
                   :missing="element.missingNames.length > 0"
                   :missing-names="element.missingNames"
                   :deleted="element.deleted"
-                  :first-page-key="`${element.pages[0]?.originalFileId ?? ''}_${element.pages[0]?.originalPageIndex ?? 0}`"
+                  :first-page-key="element.coverPageKey"
                   @select="(event) => handleFileClick(element.id, event)"
                   @expand="!element.deleted && element.missingNames.length === 0 && toggleExpand(element.id)"
                   @view="!element.deleted && element.missingNames.length === 0 && openFileDetail(element.id)"
@@ -271,14 +271,23 @@ const previewPdfBytes = computed(() => {
 
 const displayItems = computed({
   get() {
-    return files.value.map(entry => ({
-      id: entry.id,
-      name: entry.name,
-      numPages: entry.pages.length,
-      pages: entry.pages,
-      deleted: entry.deleted || false,
-      missingNames: getMissingOriginalNames(entry)
-    }));
+    return files.value.map(entry => {
+      // 软删除页面不计入展示页数，封面跟随当前第一个未删除页面。
+      const activePages = entry.pages.filter(page => !page.deleted);
+      const coverPage = activePages[0] || entry.pages[0];
+
+      return {
+        id: entry.id,
+        name: entry.name,
+        numPages: activePages.length,
+        pages: entry.pages,
+        coverPageKey: coverPage
+          ? `${coverPage.originalFileId}_${coverPage.originalPageIndex}`
+          : '',
+        deleted: entry.deleted || false,
+        missingNames: getMissingOriginalNames(entry)
+      };
+    });
   },
   set(newItems) {
     if (dragState.value.isDraggedSelected && dragState.value.isDragging) {

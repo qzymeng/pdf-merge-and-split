@@ -27,10 +27,10 @@
             @keydown.meta.a.stop
           />
         </div>
-        <el-tooltip v-else :content="`${file.name} (${file.pages.length} 页)`" placement="bottom">
+        <el-tooltip v-else :content="`${file.name} (${activePageCount} 页)`" placement="bottom">
           <h2 class="file-detail__name" @click="startEdit">
             <span class="file-detail__name-text">{{ file.name }}</span>
-            <span class="file-detail__name-pages">({{ file.pages.length }} 页)</span>
+            <span class="file-detail__name-pages">({{ activePageCount }} 页)</span>
           </h2>
         </el-tooltip>
       </div>
@@ -114,6 +114,9 @@ const emit = defineEmits(['close', 'update-pages', 'rename']);
 
 // 本地页面副本，用于拖拽排序
 const localPages = ref(props.file ? [...props.file.pages] : []);
+const activePageCount = computed(() =>
+  localPages.value.filter(page => !page.deleted).length
+);
 
 // 编辑状态
 const isEditing = ref(false);
