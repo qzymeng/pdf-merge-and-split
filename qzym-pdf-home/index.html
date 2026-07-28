@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f2ea" />
+  <meta name="description" content="免费、无广告、无需注册的 PDF 页面编辑器。合并、拆分、排序、删除与批量导出，全程在浏览器本地完成，文件不会上传服务器。" />
+  <meta name="keywords" content="PDF合并,PDF拆分,PDF排序,PDF页面编辑,在线PDF工具,本地PDF处理,免费PDF工具" />
+  <meta property="og:title" content="PDF 页面编辑器｜文件不上传，打开即用" />
+  <meta property="og:description" content="合并、拆分、排序、删除与批量导出。纯浏览器本地处理，免费、无广告、无需注册。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://qzym.top/pdf/" />
+  <meta property="og:locale" content="zh_CN" />
+  <title>PDF 页面编辑器｜文件不上传，打开即用</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='%231c2926'/%3E%3Cpath d='M19 13h20l8 8v30H19z' fill='%23fffdf7'/%3E%3Cpath d='M39 13v10h8' fill='none' stroke='%23ee6d45' stroke-width='4'/%3E%3Cpath d='M25 32h16M25 39h12' stroke='%231c2926' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <div class="scroll-progress" aria-hidden="true"><span id="scrollProgress"></span></div>
+
+  <header class="site-header" id="top">
+    <div class="nav-shell">
+      <a class="brand" href="#top" aria-label="PDF 页面编辑器首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img"><path d="M13 7h17l8 8v26H13z"/><path class="fold" d="M30 7v10h8"/><path class="line" d="M19 25h13M19 31h10"/></svg>
+        </span>
+        <span class="brand-copy"><strong>PDF 页面编辑器</strong><small>qzym.top</small></span>
+      </a>
+
+      <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="打开导航菜单">
+        <span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="siteNav" aria-label="主导航">
+        <a href="#features">功能</a>
+        <a href="#privacy">隐私</a>
+        <a href="#workflow">使用方法</a>
+        <a href="#faq">常见问题</a>
+        <a class="nav-cta" href="https://qzym.top/pdf/" target="_blank" rel="noopener noreferrer">
+          打开工具
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 14 14 6M8 6h6v6"/></svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero section-pad">
+      <div class="hero-glow glow-one"></div>
+      <div class="hero-glow glow-two"></div>
+      <div class="hero-grid" aria-hidden="true"></div>
+
+      <div class="shell hero-layout">
+        <div class="hero-copy reveal">
+          <div class="eyebrow"><span></span>纯浏览器本地处理 · 无需上传</div>
+          <h1>整理 PDF，<br><em>不用交出你的文件。</em></h1>
+          <p class="hero-lead">合并、拆分、排序、删除、预览与批量导出，都在你的浏览器里完成。无需注册，没有广告，也不会把文件传到服务器。</p>
+
+          <div class="hero-actions">
+            <a class="button button-primary" href="https://qzym.top/pdf/" target="_blank" rel="noopener noreferrer">
+              立即免费使用
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 16 8-8M10 8h6v6"/></svg>
+            </a>
+            <a class="button button-ghost" href="#workflow">
+              看看怎么用
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </a>
+          </div>
+
+          <div class="hero-proof" aria-label="产品特点">
+            <div><b>0</b><span>文件上传</span></div>
+            <div><b>0</b><span>注册步骤</span></div>
+            <div><b>0</b><span>广告干扰</span></div>
+          </div>
+        </div>
+
+        <div class="product-stage reveal" data-delay="120">
+          <div class="stage-orbit orbit-a"></div>
+          <div class="stage-orbit orbit-b"></div>
+          <div class="browser-window" id="productWindow">
+            <div class="browser-topbar">
+              <div class="browser-dots"><i></i><i></i><i></i></div>
+              <div class="browser-address"><span class="secure-dot"></span>qzym.top/pdf</div>
+              <div class="browser-menu"><i></i><i></i><i></i></div>
+            </div>
+
+            <div class="app-toolbar">
+              <div class="app-title"><span class="mini-logo">P</span><b>PDF 页面编辑器</b></div>
+              <div class="toolbar-actions">
+                <button class="tool-button muted" type="button" tabindex="-1">撤销</button>
+                <button class="tool-button dark" type="button" tabindex="-1">合并所选</button>
+              </div>
+            </div>
+
+            <div class="app-canvas">
+              <div class="status-row">
+                <span><b id="selectedCount">2</b> 项已选择</span>
+                <span class="local-pill"><i></i> 本地处理</span>
+              </div>
+              <div class="file-board" id="fileBoard" aria-label="PDF 页面拖拽排序演示">
+                <article class="pdf-card selected" data-card="annual">
+                  <div class="card-check"><svg viewBox="0 0 16 16"><path d="m4 8 2.5 2.5L12 5"/></svg></div>
+                  <div class="paper-stack">
+                    <span></span><span></span>
+                    <div class="paper paper-report">
+                      <small>ANNUAL</small><strong>2026</strong><div class="chart-bars"><i></i><i></i><i></i><i></i></div>
+                    </div>
+                  </div>
+                  <div class="card-meta"><b>年度报告.pdf</b><span>8 页</span></div>
+                </article>
+
+                <article class="pdf-card selected" data-card="contract">
+                  <div class="card-check"><svg viewBox="0 0 16 16"><path d="m4 8 2.5 2.5L12 5"/></svg></div>
+                  <div class="paper-stack">
+                    <span></span><span></span>
+                    <div class="paper paper-contract">
+                      <small>CONTRACT</small><i class="doc-line wide"></i><i class="doc-line"></i><i class="doc-line short"></i><i class="signature"></i>
+                    </div>
+                  </div>
+                  <div class="card-meta"><b>合同附件.pdf</b><span>3 页</span></div>
+                </article>
+
+                <article class="pdf-card" data-card="invoice">
+                  <div class="card-check"><svg viewBox="0 0 16 16"><path d="m4 8 2.5 2.5L12 5"/></svg></div>
+                  <div class="paper-stack single">
+                    <div class="paper paper-invoice">
+                      <small>INVOICE</small><div class="invoice-total">¥ 2,680</div><i class="doc-line wide"></i><i class="doc-line"></i><i class="doc-line short"></i>
+                    </div>
+                  </div>
+                  <div class="card-meta"><b>发票.pdf</b><span>1 页</span></div>
+                </article>
+
+                <button class="add-card" type="button" tabindex="-1"><span>＋</span><b>添加 PDF</b><small>点击或拖到这里</small></button>
+              </div>
+              <div class="demo-toast" id="demoToast"><span>✓</span> 已将 2 个文件合并</div>
+            </div>
+          </div>
+          <div class="floating-note note-private"><span class="note-icon"><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"/></svg></span><div><b>文件不上传</b><small>仅在本地浏览器中处理</small></div></div>
+          <div class="floating-note note-undo"><span class="note-icon"><svg viewBox="0 0 24 24"><path d="M9 8 5 12l4 4M6 12h7a5 5 0 1 1 0 10"/></svg></span><div><b>支持撤销 / 重做</b><small>最多保留 50 步操作</small></div></div>
+        </div>
+      </div>
+
+      <div class="shell hero-foot reveal" data-delay="220">
+        <p>一个页面，完成常用 PDF 页面整理</p>
+        <div class="capability-marquee" aria-label="功能列表">
+          <div class="marquee-track">
+            <span>合并 PDF</span><i></i><span>拆分页面</span><i></i><span>自由排序</span><i></i><span>删除与恢复</span><i></i><span>批量导出</span><i></i><span>高清预览</span><i></i>
+            <span aria-hidden="true">合并 PDF</span><i aria-hidden="true"></i><span aria-hidden="true">拆分页面</span><i aria-hidden="true"></i><span aria-hidden="true">自由排序</span><i aria-hidden="true"></i><span aria-hidden="true">删除与恢复</span><i aria-hidden="true"></i><span aria-hidden="true">批量导出</span><i aria-hidden="true"></i><span aria-hidden="true">高清预览</span><i aria-hidden="true"></i>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-pad features" id="features">
+      <div class="shell">
+        <div class="section-heading reveal">
+          <div class="eyebrow"><span></span>页面级自由编辑</div>
+          <h2>不是只能“合并一下”，<br>而是真正把页面重新编排。</h2>
+          <p>多页文件与单页文件可以放在同一个工作区，像整理桌面卡片一样完成选择、拖动、拆分与组合。</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="feature-card feature-large reveal tilt-card">
+            <div class="feature-copy">
+              <span class="feature-index">01</span>
+              <h3>混合拖拽排序</h3>
+              <p>单页、多页文件混合排列。支持多选整体拖动、Shift 范围选择与 Ctrl+A 全选。</p>
+              <div class="feature-tags"><span>多选</span><span>范围选择</span><span>自动滚动</span></div>
+            </div>
+            <div class="sort-visual" aria-hidden="true">
+              <div class="sort-column col-back"><span>A</span><span>B</span><span>C</span></div>
+              <div class="sort-column col-front"><span>C</span><span>A</span><span>B</span></div>
+              <div class="drag-cursor"><svg viewBox="0 0 32 32"><path d="m7 3 17 16-8 1 4 8-4 2-4-8-5 6z"/></svg></div>
+            </div>
+          </article>
+
+          <article class="feature-card reveal tilt-card" data-delay="80">
+            <div class="feature-icon coral"><svg viewBox="0 0 24 24"><path d="M7 4h8l4 4v12H7zM15 4v5h4M4 8v12h10"/></svg></div>
+            <span class="feature-index">02</span>
+            <h3>一键拆分与合并</h3>
+            <p>把多页 PDF 展开成独立页面，挑选后再组合成新的文件，跨文件页面也能自由合并。</p>
+          </article>
+
+          <article class="feature-card feature-dark reveal tilt-card" data-delay="140">
+            <div class="feature-icon light"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 4v6M17 4v6M6 12h5v5H6zM13 12h5M13 16h5M5 20h14"/></svg></div>
+            <span class="feature-index">03</span>
+            <h3>批量导出更省事</h3>
+            <p>单个文件直接下载；需要导出多个结果时，超过 3 个文件会自动打包成 ZIP。</p>
+            <div class="zip-stack" aria-hidden="true"><i>PDF</i><i>PDF</i><i>PDF</i><b>ZIP</b></div>
+          </article>
+
+          <article class="feature-card feature-wide reveal tilt-card">
+            <div class="history-visual" aria-hidden="true">
+              <div class="history-track"><span></span><span></span><span class="active"></span><span></span><span></span></div>
+              <div class="history-buttons"><i>↶</i><i>↷</i></div>
+            </div>
+            <div class="feature-copy">
+              <span class="feature-index">04</span>
+              <h3>操作可逆，也能接着编辑</h3>
+              <p>支持最多 50 步撤销与重做，并自动保存编辑结构。误删页面可以恢复，关闭页面后也能继续原来的编排。</p>
+            </div>
+          </article>
+
+          <article class="feature-card reveal tilt-card" data-delay="90">
+            <div class="feature-icon mint"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4M11 8v6M8 11h6"/></svg></div>
+            <span class="feature-index">05</span>
+            <h3>页面级高清预览</h3>
+            <p>进入文件查看每一页，支持放大、缩放、页面排序、单页删除与恢复。</p>
+          </article>
+
+          <article class="feature-card reveal tilt-card" data-delay="150">
+            <div class="feature-icon yellow"><svg viewBox="0 0 24 24"><path d="M4 7h16v12H4zM8 7V5h8v2M8 12h8M8 16h5"/></svg></div>
+            <span class="feature-index">06</span>
+            <h3>桌面与手机都能用</h3>
+            <p>响应式界面适配不同屏幕，移动端提供明确的拖拽手柄与横向预览。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="privacy-section section-pad" id="privacy">
+      <div class="shell privacy-layout">
+        <div class="privacy-copy reveal">
+          <div class="eyebrow light"><span></span>隐私不是一句口号</div>
+          <h2>你的 PDF，<br>始终留在你的设备里。</h2>
+          <p>解析、缩略图渲染、页面重组与导出全部由浏览器在本地完成。工具无需接收你的文件，自然也没有存储、分析或泄露文件内容的环节。</p>
+          <ul class="privacy-list">
+            <li><span>01</span><div><b>不上传服务器</b><small>文件只进入当前浏览器内存</small></div></li>
+            <li><span>02</span><div><b>不要求账号</b><small>打开页面即可直接开始使用</small></div></li>
+            <li><span>03</span><div><b>不修改原文件</b><small>导出时生成新的 PDF 结果</small></div></li>
+          </ul>
+        </div>
+
+        <div class="privacy-diagram reveal" data-delay="120">
+          <div class="flow-node source-node">
+            <div class="node-icon"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v5h4"/></svg></div>
+            <b>你的 PDF</b><small>本地文件</small>
+          </div>
+          <div class="flow-line line-one"><span></span><i></i></div>
+          <div class="browser-core">
+            <div class="core-rings"><i></i><i></i><i></i></div>
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="13" width="46" height="38" rx="8"/><path d="M9 23h46M17 18h1M23 18h1M29 18h1"/></svg>
+            <b>你的浏览器</b><small>解析 · 编辑 · 生成</small>
+            <span class="core-badge">LOCAL ONLY</span>
+          </div>
+          <div class="flow-line line-two"><span></span><i></i></div>
+          <div class="flow-node result-node">
+            <div class="node-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg></div>
+            <b>新 PDF</b><small>保存到设备</small>
+          </div>
+          <div class="blocked-cloud"><svg viewBox="0 0 30 30"><path d="M8 22h14a5 5 0 0 0 .5-10A8 8 0 0 0 7.2 10.4 6 6 0 0 0 8 22Z"/><path d="m5 5 20 20"/></svg><span>服务器</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="workflow section-pad" id="workflow">
+      <div class="shell">
+        <div class="section-heading centered reveal">
+          <div class="eyebrow"><span></span>三步完成</div>
+          <h2>不用学习，拖进去就会用。</h2>
+          <p>没有复杂菜单，也没有上传等待。你看到的文件卡片，就是你最终会得到的顺序。</p>
+        </div>
+
+        <div class="steps-wrap">
+          <div class="step-card reveal">
+            <span class="step-number">01</span>
+            <div class="step-demo drop-demo" aria-hidden="true">
+              <div class="drop-zone"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 9l5-5 5 5M5 16v4h14v-4"/></svg><b>拖入 PDF</b></div>
+              <div class="flying-file">PDF</div>
+            </div>
+            <h3>添加文件</h3>
+            <p>点击选择或直接拖入一个或多个 PDF，重复文件会自动识别。</p>
+          </div>
+
+          <div class="step-connector" aria-hidden="true"><span></span></div>
+
+          <div class="step-card reveal" data-delay="100">
+            <span class="step-number">02</span>
+            <div class="step-demo arrange-demo" aria-hidden="true">
+              <span class="page-tile tile-a">1</span><span class="page-tile tile-b">2</span><span class="page-tile tile-c">3</span>
+              <svg viewBox="0 0 40 40"><path d="M10 20h20M25 15l5 5-5 5"/></svg>
+            </div>
+            <h3>整理页面</h3>
+            <p>拖动排序、拆分、合并、复制或删除，需要时随时撤销。</p>
+          </div>
+
+          <div class="step-connector" aria-hidden="true"><span></span></div>
+
+          <div class="step-card reveal" data-delay="200">
+            <span class="step-number">03</span>
+            <div class="step-demo export-demo" aria-hidden="true">
+              <div class="export-file"><b>PDF</b><span>✓</span></div>
+              <div class="download-ring"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+            </div>
+            <h3>导出结果</h3>
+            <p>导出单个文件或一次下载全部结果，多个文件可自动打包。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="detail-strip section-pad-sm">
+      <div class="shell detail-grid">
+        <div class="detail-intro reveal">
+          <span class="mini-kicker">细节也认真做好</span>
+          <h2>少一点打断，<br>多一点顺手。</h2>
+        </div>
+        <div class="detail-list reveal" data-delay="100">
+          <div><span>⌘</span><b>键盘快捷键</b><small>Ctrl+Z、Ctrl+Y、Shift 范围选择、Ctrl+A</small></div>
+          <div><span>↕</span><b>拖拽自动滚动</b><small>文件很多时，拖到视口边缘即可继续滚动</small></div>
+          <div><span>✎</span><b>就地重命名</b><small>直接点击文件名修改，不用打开额外弹窗</small></div>
+          <div><span>↺</span><b>软删除与恢复</b><small>删除项保留原有顺序，确认前都能恢复</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq section-pad" id="faq">
+      <div class="shell faq-layout">
+        <div class="faq-heading reveal">
+          <div class="eyebrow"><span></span>常见问题</div>
+          <h2>开始之前，<br>你可能还想知道。</h2>
+          <p>没有隐藏的收费步骤，也不会在导出的文件里添加水印。</p>
+          <a href="https://qzym.top/pdf/" target="_blank" rel="noopener noreferrer">直接打开工具 <span>↗</span></a>
+        </div>
+
+        <div class="accordion reveal" data-delay="100">
+          <article class="faq-item active">
+            <button type="button" aria-expanded="true"><span>文件真的不会上传吗？</span><i></i></button>
+            <div class="faq-answer"><p>不会。PDF 的读取、页面渲染、重新排序与导出都在当前浏览器内完成，服务器不接收你的 PDF 文件。</p></div>
+          </article>
+          <article class="faq-item">
+            <button type="button" aria-expanded="false"><span>使用需要注册或付费吗？</span><i></i></button>
+            <div class="faq-answer"><p>不需要。工具可以直接打开使用，没有账号流程、付费墙或广告弹窗。</p></div>
+          </article>
+          <article class="faq-item">
+            <button type="button" aria-expanded="false"><span>刷新页面后，编辑内容还在吗？</span><i></i></button>
+            <div class="faq-answer"><p>页面编排结构会保存在浏览器本地。由于工具不会保存 PDF 二进制，重新打开后需要再次选择原始文件，系统会按文件信息自动恢复关联。</p></div>
+          </article>
+          <article class="faq-item">
+            <button type="button" aria-expanded="false"><span>很大的 PDF 也能处理吗？</span><i></i></button>
+            <div class="faq-answer"><p>可以尝试，但所有工作都依赖你的设备内存与浏览器性能。超大文件或大量文件同时处理时，速度会因设备配置而异。</p></div>
+          </article>
+          <article class="faq-item">
+            <button type="button" aria-expanded="false"><span>会修改我的原始 PDF 吗？</span><i></i></button>
+            <div class="faq-answer"><p>不会。排序、合并和删除只改变页面引用关系，原文件不会被覆盖；点击导出时才会生成一份新的 PDF。</p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta section-pad-sm">
+      <div class="shell">
+        <div class="cta-card reveal">
+          <div class="cta-grid" aria-hidden="true"></div>
+          <div class="cta-orb orb-one"></div><div class="cta-orb orb-two"></div>
+          <div class="cta-copy">
+            <span>无需注册 · 免费使用 · 文件不上传</span>
+            <h2>下一份 PDF，<br>就在浏览器里整理。</h2>
+            <p>打开工具，把文件拖进去。剩下的操作，一眼就会。</p>
+            <a class="button button-light" href="https://qzym.top/pdf/" target="_blank" rel="noopener noreferrer">打开 PDF 页面编辑器 <svg viewBox="0 0 24 24"><path d="m8 16 8-8M10 8h6v6"/></svg></a>
+          </div>
+          <div class="cta-docs" aria-hidden="true">
+            <div class="cta-doc doc-back"><span>PDF</span></div>
+            <div class="cta-doc doc-mid"><span>PDF</span></div>
+            <div class="cta-doc doc-front"><small>READY</small><b>PDF</b><i></i><i></i><i></i></div>
+            <div class="cta-check"><svg viewBox="0 0 32 32"><path d="m8 16 5 5 11-11"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M13 7h17l8 8v26H13z"/><path class="fold" d="M30 7v10h8"/><path class="line" d="M19 25h13M19 31h10"/></svg></span>
+          <span class="brand-copy"><strong>PDF 页面编辑器</strong><small>纯前端 · 本地处理</small></span>
+        </a>
+        <p>一个简单、安静、尊重隐私的 PDF 页面整理工具。</p>
+      </div>
+      <div class="footer-links">
+        <div><b>产品</b><a href="#features">核心功能</a><a href="#privacy">隐私说明</a><a href="#workflow">使用方法</a></div>
+        <div><b>访问</b><a href="https://qzym.top/pdf/" target="_blank" rel="noopener noreferrer">打开工具 ↗</a><a href="#faq">常见问题</a><a href="#top">返回顶部</a></div>
+      </div>
+    </div>
+    <div class="shell footer-bottom"><span>© <span id="currentYear"></span> qzym.top</span><span>Made for documents that should stay private.</span></div>
+  </footer>
+
+  <script src="./assets/app.js"></script>
+</body>
+</html>
