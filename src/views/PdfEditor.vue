@@ -10,8 +10,12 @@
     :page-num="editingPage.pageNum"
     :pdf-bytes="editingPage.pdfBytes"
     :elements="editingPage.elements"
+    :undo-disabled="!history.canUndo()"
+    :redo-disabled="!history.canRedo()"
     @back="closePageEditor"
     @save="savePageElements"
+    @undo="undoHistory"
+    @redo="redoHistory"
   />
 
   <div v-else class="pdf-editor">
@@ -36,8 +40,8 @@
         :exportable-count="exportableFileCount"
         :loading="loading"
         :export-disabled="exportableFileCount === 0"
-        @undo="history.undo()"
-        @redo="history.redo()"
+        @undo="undoHistory"
+        @redo="redoHistory"
         @clear-selection="clearSelection"
         @select-all="selectAll"
         @merge="mergeFiles"
@@ -178,7 +182,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { Loading, Plus, UploadFilled } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import AppHeader from '../components/AppHeader.vue';
@@ -461,6 +465,32 @@ function savePageElements(elements) {
   editingPage.value = { ...editingPage.value, elements };
 }
 
+/**
+ * 将全局历史栈恢复后的当前页元素同步给独立编辑页，保证编辑画布立即反映撤销或重做结果。
+ * @returns {void}
+ */
+function syncEditingPageElements() {
+  if (!editingPage.value) return;
+  const page = files.value.find(entry => entry.id === editingPage.value.fileId)?.pages[editingPage.value.pageIndex];
+  if (!page) return;
+  editingPage.value = { ...editingPage.value, elements: page.elements || [] };
+}
+
+async function undoHistory() {
+  // 编辑页可能刚提交元素；先等待其触发的 files 监听器把快照写入历史栈。
+  await nextTick();
+  if (!history.canUndo()) return;
+  history.undo();
+  syncEditingPageElements();
+}
+
+async function redoHistory() {
+  await nextTick();
+  if (!history.canRedo()) return;
+  history.redo();
+  syncEditingPageElements();
+}
+
 function closePageEditor() {
   editingPage.value = null;
 }
@@ -471,22 +501,26 @@ function preventDragDefaults(e) {
 
 function handleKeyDown(e) {
   if (isEditingFile.value || editingPage.value) return;
+  const shortcutKey = e.key.toLowerCase();
 
   // 撤销 Ctrl + Z
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+  if ((e.ctrlKey || e.metaKey) && shortcutKey === 'z') {
     e.preventDefault();
-    history.undo();
+    if (e.shiftKey) redoHistory();
+    else undoHistory();
     return;
   }
 
   // 重做 Ctrl + Y 或 Ctrl + Shift + Z
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+  if ((e.ctrlKey || e.metaKey) && shortcutKey === 'y') {
     e.preventDefault();
-    history.redo();
+    redoHistory();
     return;
   }
 
-  if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+  if (editingPage.value) return;
+
+  if ((e.ctrlKey || e.metaKey) && shortcutKey === 'a') {
     e.preventDefault();
     selectAll();
   }

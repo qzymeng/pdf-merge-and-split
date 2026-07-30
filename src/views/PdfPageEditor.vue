@@ -11,7 +11,7 @@
         <div class="pdf-page-editor__title">
           <span class="pdf-page-editor__eyebrow">页面编辑</span>
           <h1>{{ fileName || '未命名 PDF' }}</h1>
-          <p>第 {{ pageNum }} 页 · {{ localElements.length }} 个页面元素</p>
+          <p>第 {{ pageNum }} 页 · 识别 {{ sourceTextCount }} 个文字块 · {{ savedElementCount }} 项修改</p>
         </div>
       </div>
 
@@ -19,6 +19,14 @@
         <span class="pdf-page-editor__save-state" :class="{ 'is-sampling': isSampling, 'is-dirty': isDirty }" aria-live="polite">
           {{ saveStateText }}
         </span>
+        <el-button-group class="pdf-page-editor__history-actions" aria-label="编辑历史操作">
+          <el-tooltip content="撤销 (Ctrl+Z)" placement="bottom">
+            <el-button :icon="RefreshLeft" :disabled="undoDisabled && !isDirty" aria-label="撤销" @click="requestHistoryAction('undo')" />
+          </el-tooltip>
+          <el-tooltip content="重做 (Ctrl+Y 或 Ctrl+Shift+Z)" placement="bottom">
+            <el-button :icon="RefreshRight" :disabled="redoDisabled" aria-label="重做" @click="requestHistoryAction('redo')" />
+          </el-tooltip>
+        </el-button-group>
         <el-button type="primary" :loading="isRendering" @click="saveElements">保存编辑</el-button>
       </div>
     </header>
@@ -48,13 +56,22 @@
       </aside>
 
       <section class="pdf-page-editor__canvas-panel" aria-label="PDF 页面画布">
-        <div class="pdf-page-editor__canvas-heading">
-          <span>页面画布</span>
-          <span>{{ statusText }}</span>
-        </div>
-        <p v-if="errorText" class="pdf-page-editor__error" role="alert">{{ errorText }}</p>
+        <aside class="pdf-page-editor__canvas-float" aria-label="页面操作提示与缩放控制">
+          <div class="pdf-page-editor__canvas-float-status" aria-live="polite">
+            <span class="pdf-page-editor__canvas-float-label">页面画布</span>
+            <span>{{ statusText }}</span>
+            <span class="pdf-page-editor__canvas-float-source">{{ sourceTextStatus }}</span>
+          </div>
+          <p v-if="errorText" class="pdf-page-editor__canvas-float-error" role="alert">{{ errorText }}</p>
+          <div class="pdf-page-editor__zoom-control" aria-label="页面缩放控制">
+            <el-button text size="small" :disabled="viewZoom <= 50" @click="changeCanvasZoom(-10)">缩小</el-button>
+            <strong>{{ viewZoom }}%</strong>
+            <el-button text size="small" @click="fitCanvasToWorkspace">适应</el-button>
+            <el-button text size="small" :disabled="viewZoom >= 200" @click="changeCanvasZoom(10)">放大</el-button>
+          </div>
+        </aside>
 
-        <div ref="canvasScrollRef" class="pdf-page-editor__canvas-scroll">
+        <div ref="canvasScrollRef" class="pdf-page-editor__canvas-scroll" :class="{ 'is-zoomed': viewZoom > 100 }">
           <div
             ref="pageSurfaceRef"
             class="pdf-page-editor__page-surface"
@@ -66,20 +83,43 @@
             <div class="pdf-page-editor__overlay" aria-label="可编辑页面元素">
               <div
                 v-for="element in localElements"
+                v-show="needsOriginalCover(element)"
+                :key="`source-cover-${element.id}`"
+                class="pdf-page-editor__source-cover"
+                :style="sourceCoverStyle(element)"
+                aria-hidden="true"
+              ></div>
+              <div
+                v-for="element in localElements"
+                v-show="!element.deleted"
                 :key="element.id"
                 class="pdf-page-editor__element"
                 :class="[
                   `pdf-page-editor__element--${element.type}`,
-                  { 'is-selected': element.id === selectedId }
+                  {
+                    'is-selected': element.id === selectedId,
+                    'is-source-text': Boolean(element.sourceTextId),
+                    'is-editing': element.id === editingTextId
+                  }
                 ]"
                 :style="elementStyle(element)"
                 tabindex="0"
                 :aria-label="elementLabel(element)"
                 @pointerdown.stop="startMove($event, element.id)"
+                @dblclick.stop="startTextEditing(element.id)"
                 @keydown.delete.prevent="deleteSelected"
                 @keydown.backspace.prevent="deleteSelected"
               >
-                <span v-if="element.type === 'text'" class="pdf-page-editor__text">{{ element.text }}</span>
+                <span
+                  v-if="element.type === 'text' && shouldRenderText(element)"
+                  :ref="node => setTextEditorRef(element.id, node)"
+                  class="pdf-page-editor__text"
+                  :contenteditable="element.id === editingTextId"
+                  :aria-label="element.id === editingTextId ? '正在编辑 PDF 文字' : undefined"
+                  @pointerdown.stop="handleTextPointerDown($event, element)"
+                  @input="updateTextContent($event, element.id)"
+                  @blur="finishTextEditing($event, element.id)"
+                >{{ element.text }}</span>
                 <img v-else-if="element.type === 'image'" :src="element.src" alt="已添加图片元素" />
                 <span
                   v-if="element.id === selectedId"
@@ -109,12 +149,49 @@
             <span>字体大小</span>
             <el-input-number
               :model-value="displayFontSize"
-              :min="10"
-              :max="96"
+              :min="6"
+              :max="160"
               :step="1"
               controls-position="right"
               @update:model-value="updateFontSize"
             />
+          </label>
+
+          <label v-if="selectedElement.type === 'text'" class="pdf-page-editor__field">
+            <span>字体</span>
+            <el-select v-model="selectedElement.fontFamily" aria-label="选择文字字体">
+              <el-option label="默认无衬线" value="sans-serif" />
+              <el-option label="默认衬线" value="serif" />
+              <el-option label="Arial" value="Arial" />
+              <el-option label="Microsoft YaHei（微软雅黑）" value="Microsoft YaHei" />
+              <el-option label="SimSun（宋体）" value="SimSun" />
+              <el-option label="KaiTi（楷体）" value="KaiTi" />
+              <el-option label="FangSong（仿宋）" value="FangSong" />
+              <el-option label="Times New Roman" value="Times New Roman" />
+              <el-option label="Georgia" value="Georgia" />
+              <el-option label="Courier New" value="Courier New" />
+            </el-select>
+          </label>
+
+          <label v-if="selectedElement.type === 'text'" class="pdf-page-editor__field">
+            <span>字重</span>
+            <el-select v-model="selectedElement.fontWeight" aria-label="选择文字字重">
+              <el-option label="细体 300" :value="300" />
+              <el-option label="常规 400" :value="400" />
+              <el-option label="中等 500" :value="500" />
+              <el-option label="半粗 600" :value="600" />
+              <el-option label="粗体 700" :value="700" />
+              <el-option label="特粗 800" :value="800" />
+            </el-select>
+          </label>
+
+          <label v-if="selectedElement.type === 'text'" class="pdf-page-editor__field">
+            <span>对齐方式</span>
+            <el-radio-group v-model="selectedElement.textAlign" aria-label="选择文字对齐方式">
+              <el-radio-button label="left">左对齐</el-radio-button>
+              <el-radio-button label="center">居中</el-radio-button>
+              <el-radio-button label="right">右对齐</el-radio-button>
+            </el-radio-group>
           </label>
 
           <label v-if="selectedElement.type !== 'image'" class="pdf-page-editor__field">
@@ -125,18 +202,26 @@
             </span>
           </label>
 
-          <div v-if="selectedElement.type === 'mask'" class="pdf-page-editor__sampler">
+          <label v-if="selectedElement.sourceTextId" class="pdf-page-editor__field">
+            <span>原区域遮挡色</span>
+            <span class="pdf-page-editor__color-control">
+              <input v-model="selectedElement.backgroundColor" type="color" aria-label="选择原文字背景色" />
+              <el-input v-model="selectedElement.backgroundColor" maxlength="7" aria-label="输入原文字背景色十六进制值" />
+            </span>
+          </label>
+
+          <div v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId" class="pdf-page-editor__sampler">
             <div>
-              <strong>从 PDF 取色</strong>
-              <span>适合与原页面背景色对齐</span>
+              <strong>{{ selectedElement.sourceTextId ? '提取原区域背景色' : '从 PDF 取色' }}</strong>
+              <span>点击页面任意位置取色，让遮挡层与原页面背景对齐</span>
             </div>
             <el-button :type="isSampling ? 'primary' : 'default'" @click="startSampling">
               {{ isSampling ? '点击页面取色' : '使用吸管' }}
             </el-button>
           </div>
 
-          <p v-if="selectedElement.type === 'mask'" class="pdf-page-editor__tip">
-            遮挡块会作为不透明覆盖层写入导出的 PDF。
+          <p v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId" class="pdf-page-editor__tip">
+            {{ selectedElement.sourceTextId ? '保存后将遮挡原文字区域，再以当前样式绘制新文字。' : '遮挡块会作为不透明覆盖层写入导出的 PDF。' }}
           </p>
 
           <el-button class="pdf-page-editor__delete" type="danger" plain @click="deleteSelected">删除元素</el-button>
@@ -153,49 +238,67 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { renderPageToCanvas } from '../services/pdfService';
+import { RefreshLeft, RefreshRight } from '@element-plus/icons-vue';
+import { getPageTextBlocks, inferTextBlockColors, renderPageToCanvas } from '../services/pdfService';
 
 const props = defineProps({
   fileName: { type: String, default: '' },
   pageNum: { type: Number, required: true },
   pdfBytes: { type: Object, default: null },
-  elements: { type: Array, default: () => [] }
+  elements: { type: Array, default: () => [] },
+  undoDisabled: { type: Boolean, default: true },
+  redoDisabled: { type: Boolean, default: true }
 });
 
-const emit = defineEmits(['back', 'save']);
+const emit = defineEmits(['back', 'save', 'undo', 'redo']);
 
 const canvasRef = ref(null);
 const pageSurfaceRef = ref(null);
 const canvasScrollRef = ref(null);
 const imageInputRef = ref(null);
 const localElements = ref([]);
+const sourceTextBlocks = ref([]);
 const selectedId = ref(null);
+const editingTextId = ref(null);
 const isSampling = ref(false);
 const isRendering = ref(false);
+const isExtractingText = ref(false);
 const errorText = ref('');
 const transformState = ref(null);
 const pageDisplayWidth = ref(600);
 const renderedCanvasWidth = ref(0);
 const availableCanvasWidth = ref(0);
+const viewZoom = ref(100);
 let pageResizeObserver = null;
 let canvasViewportObserver = null;
+const textEditorRefs = new Map();
 
 const selectedElement = computed(() =>
   localElements.value.find(element => element.id === selectedId.value) || null
 );
 const inspectorTitle = computed(() => {
+  if (selectedElement.value?.sourceTextId) return '原 PDF 文字属性';
   const type = selectedElement.value?.type;
   return type === 'text' ? '文字属性' : type === 'mask' ? '遮挡块属性' : '图片 / 签名属性';
 });
-const isDirty = computed(() => JSON.stringify(localElements.value) !== JSON.stringify(props.elements || []));
+const sourceTextCount = computed(() => sourceTextBlocks.value.length);
+const persistedElements = computed(() => localElements.value.filter(shouldPersistElement));
+const savedElementCount = computed(() => persistedElements.value.length);
+const isDirty = computed(() => JSON.stringify(persistedElements.value) !== JSON.stringify(props.elements || []));
 const saveStateText = computed(() => {
   if (isSampling.value) return '取色中';
   return isDirty.value ? '未保存的编辑' : '已保存';
 });
 const statusText = computed(() => {
-  if (isSampling.value) return '取色中：点击页面任意像素，按 Esc 取消。';
-  if (selectedElement.value) return '拖动元素移动，拖动右下角控制点缩放。';
-  return '从左侧添加元素，选中后在右侧编辑属性。';
+  if (isSampling.value) return '取色中 · 点击页面取色，Esc 取消';
+  if (editingTextId.value) return '正在编辑文字';
+  if (selectedElement.value) return '拖动移动 · 右下角缩放';
+  return sourceTextCount.value ? '双击原文字即可修改' : '从左侧添加元素后编辑';
+});
+const sourceTextStatus = computed(() => {
+  if (isExtractingText.value) return '正在识别文字';
+  if (sourceTextCount.value === 0) return '未识别可编辑原文字';
+  return `已识别 ${sourceTextCount.value} 个文字块`;
 });
 const displayFontSize = computed(() => {
   if (!selectedElement.value) return 18;
@@ -203,20 +306,25 @@ const displayFontSize = computed(() => {
 });
 const pageSurfaceStyle = computed(() => {
   if (!renderedCanvasWidth.value || !availableCanvasWidth.value) return {};
-  return { width: `${Math.min(renderedCanvasWidth.value, availableCanvasWidth.value)}px` };
+  const fittedWidth = Math.min(renderedCanvasWidth.value, availableCanvasWidth.value);
+  return { width: `${Math.round(fittedWidth * viewZoom.value / 100)}px` };
 });
 
 async function initializeEditor() {
-  localElements.value = cloneElements(props.elements);
+  sourceTextBlocks.value = [];
+  localElements.value = mergeWithSourceText(props.elements);
   selectedId.value = null;
+  editingTextId.value = null;
   isSampling.value = false;
+  viewZoom.value = 100;
   errorText.value = '';
   await nextTick();
   await renderPage();
+  await loadSourceTextBlocks();
 }
 
 watch(() => props.elements, elements => {
-  localElements.value = cloneElements(elements);
+  localElements.value = mergeWithSourceText(elements);
 }, { deep: true });
 
 watch(() => [props.pdfBytes, props.pageNum], initializeEditor);
@@ -254,6 +362,27 @@ async function renderPage() {
   }
 }
 
+/**
+ * 提取原 PDF 中可直接编辑的横排文字块，并与已保存的改动合并。
+ * 已保存的原文字改动会覆盖同 ID 的识别块，避免再次进入页面后出现两层文字。
+ * @returns {Promise<void>}
+ */
+async function loadSourceTextBlocks() {
+  if (!props.pdfBytes || !props.pageNum) return;
+  isExtractingText.value = true;
+  try {
+    const extractedBlocks = await getPageTextBlocks(props.pdfBytes, props.pageNum);
+    const blocks = inferTextBlockColors(canvasRef.value, extractedBlocks);
+    sourceTextBlocks.value = blocks.map((block, index) => createSourceTextElement(block, index));
+    localElements.value = mergeWithSourceText(props.elements);
+  } catch (error) {
+    sourceTextBlocks.value = [];
+    errorText.value = `文字识别失败：${error.message}`;
+  } finally {
+    isExtractingText.value = false;
+  }
+}
+
 function addText() {
   const element = {
     id: createElementId(),
@@ -264,7 +393,11 @@ function addText() {
     height: 0.12,
     text: '输入文字',
     color: '#111827',
-    fontSize: 0.03
+    fontSize: 0.03,
+    fontFamily: 'Arial',
+    fontWeight: 400,
+    textAlign: 'left',
+    lineHeight: 1.35
   };
   localElements.value.push(element);
   selectedId.value = element.id;
@@ -328,7 +461,7 @@ async function handleImageChange(event) {
 }
 
 function startSampling() {
-  if (selectedElement.value?.type !== 'mask') return;
+  if (selectedElement.value?.type !== 'mask' && !selectedElement.value?.sourceTextId) return;
   isSampling.value = true;
 }
 
@@ -350,6 +483,7 @@ function samplePageColor(event) {
   const color = `#${[pixel[0], pixel[1], pixel[2]].map(value => value.toString(16).padStart(2, '0')).join('')}`;
 
   if (selectedElement.value?.type === 'mask') selectedElement.value.color = color;
+  if (selectedElement.value?.sourceTextId) selectedElement.value.backgroundColor = color;
   isSampling.value = false;
 }
 
@@ -359,14 +493,14 @@ function startMove(event, elementId) {
     return;
   }
   const element = findElement(elementId);
-  if (!element) return;
+  if (!element || element.id === editingTextId.value) return;
   selectedId.value = elementId;
   beginTransform(event, 'move', element);
 }
 
 function startResize(event, elementId) {
   const element = findElement(elementId);
-  if (!element) return;
+  if (!element || element.id === editingTextId.value) return;
   beginTransform(event, 'resize', element);
 }
 
@@ -409,18 +543,51 @@ function finishTransform() {
 
 function updateFontSize(value) {
   if (!selectedElement.value) return;
-  selectedElement.value.fontSize = clamp(Number(value) / pageDisplayWidth.value, 0.012, 0.14);
+  selectedElement.value.fontSize = clamp(Number(value) / pageDisplayWidth.value, 0.006, 0.28);
+}
+
+function changeCanvasZoom(delta) {
+  viewZoom.value = clamp(viewZoom.value + delta, 50, 200);
+}
+
+function fitCanvasToWorkspace() {
+  viewZoom.value = 100;
 }
 
 function deleteSelected() {
   if (!selectedId.value) return;
-  localElements.value = localElements.value.filter(element => element.id !== selectedId.value);
+  const element = findElement(selectedId.value);
+  if (element?.sourceTextId) {
+    element.deleted = true;
+  } else {
+    localElements.value = localElements.value.filter(item => item.id !== selectedId.value);
+  }
   selectedId.value = null;
+  editingTextId.value = null;
   isSampling.value = false;
 }
 
 function handleWindowKeyDown(event) {
+  const shortcutKey = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && shortcutKey === 'z') {
+    event.preventDefault();
+    requestHistoryAction(event.shiftKey ? 'redo' : 'undo');
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && shortcutKey === 'y') {
+    event.preventDefault();
+    requestHistoryAction('redo');
+    return;
+  }
+
   const tagName = event.target?.tagName;
+  if (event.target?.isContentEditable) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.target.blur();
+    }
+    return;
+  }
   if (tagName === 'INPUT' || tagName === 'TEXTAREA') return;
   if (event.key === 'Escape') {
     if (isSampling.value) {
@@ -436,15 +603,32 @@ function handleWindowKeyDown(event) {
 }
 
 function saveElements() {
-  const elements = cloneElements(localElements.value).map(element => ({
+  const elements = cloneElements(persistedElements.value).map(element => ({
     ...element,
     color: element.type === 'text'
       ? normalizeColor(element.color, '#111827')
       : element.type === 'mask'
         ? normalizeColor(element.color, '#ffffff')
-        : element.color
+        : element.color,
+    backgroundColor: element.sourceTextId
+      ? normalizeColor(element.backgroundColor, '#ffffff')
+      : element.backgroundColor
   }));
   emit('save', elements);
+}
+
+/**
+ * 执行编辑页历史操作前，先将当前画布元素提交给父级历史栈。
+ * 等待一轮响应式更新，确保紧随其后的撤销/重做针对刚保存的快照执行。
+ * @param {'undo' | 'redo'} action - 要执行的历史操作。
+ * @returns {Promise<void>}
+ */
+async function requestHistoryAction(action) {
+  if (isDirty.value) {
+    saveElements();
+    await nextTick();
+  }
+  emit(action);
 }
 
 function elementStyle(element) {
@@ -455,11 +639,16 @@ function elementStyle(element) {
     height: `${element.height * 100}%`,
     color: element.color || '#111827',
     backgroundColor: element.type === 'mask' ? normalizeColor(element.color) : 'transparent',
-    fontSize: `${Math.max(10, (element.fontSize || 0.03) * pageDisplayWidth.value)}px`
+    fontSize: `${Math.max(10, (element.fontSize || 0.03) * pageDisplayWidth.value)}px`,
+    fontFamily: element.fontFamily || 'Arial',
+    fontWeight: element.fontWeight || 400,
+    textAlign: element.textAlign || 'left',
+    lineHeight: element.lineHeight || 1.35
   };
 }
 
 function elementLabel(element) {
+  if (element.sourceTextId) return `原 PDF 文字：${element.text || '已删除文字'}`;
   if (element.type === 'text') return `文字元素：${element.text || '空文字'}`;
   if (element.type === 'mask') return '矩形遮挡块';
   return '图片或签名元素';
@@ -475,6 +664,173 @@ function createElementId() {
 
 function cloneElements(elements) {
   return JSON.parse(JSON.stringify(elements || []));
+}
+
+function mergeWithSourceText(elements) {
+  const savedElements = cloneElements(elements);
+  const savedSourceIds = new Set(savedElements.filter(element => element.sourceTextId).map(element => element.sourceTextId));
+  const untouchedSourceBlocks = sourceTextBlocks.value
+    .filter(element => !savedSourceIds.has(element.sourceTextId))
+    .map(element => ({ ...element, originalBounds: { ...element.originalBounds } }));
+  return [...untouchedSourceBlocks, ...savedElements];
+}
+
+function createSourceTextElement(block, index) {
+  const sourceTextId = `source_text_${props.pageNum}_${index}`;
+  const originalBounds = {
+    x: block.x,
+    y: block.y,
+    width: block.width,
+    height: block.height
+  };
+  return {
+    id: sourceTextId,
+    sourceTextId,
+    type: 'text',
+    text: block.text,
+    originalText: block.text,
+    x: block.x,
+    y: block.y,
+    width: block.width,
+    height: block.height,
+    originalBounds,
+    fontSize: block.fontSize,
+    originalFontSize: block.fontSize,
+    fontFamily: block.fontFamily || 'Arial',
+    originalFontFamily: block.fontFamily || 'Arial',
+    fontWeight: block.fontWeight || 400,
+    originalFontWeight: block.fontWeight || 400,
+    lineHeight: block.lineHeight || 1.35,
+    originalLineHeight: block.lineHeight || 1.35,
+    textAlign: 'left',
+    originalTextAlign: 'left',
+    color: block.color || '#111827',
+    originalColor: block.color || '#111827',
+    backgroundColor: block.backgroundColor || '#ffffff',
+    originalBackgroundColor: block.backgroundColor || '#ffffff',
+    deleted: false
+  };
+}
+
+function shouldPersistElement(element) {
+  return !element.sourceTextId || hasSourceTextChanges(element);
+}
+
+function hasSourceTextChanges(element) {
+  if (!element.sourceTextId) return false;
+  const originalBounds = element.originalBounds || {};
+  return element.deleted
+    || element.text !== element.originalText
+    || element.color !== element.originalColor
+    || element.backgroundColor !== element.originalBackgroundColor
+    || element.fontFamily !== element.originalFontFamily
+    || element.fontWeight !== element.originalFontWeight
+    || Math.abs((element.lineHeight || 0) - (element.originalLineHeight || 0)) > 0.0001
+    || element.textAlign !== element.originalTextAlign
+    || Math.abs((element.fontSize || 0) - (element.originalFontSize || 0)) > 0.0001
+    || Math.abs((element.x || 0) - (originalBounds.x || 0)) > 0.0001
+    || Math.abs((element.y || 0) - (originalBounds.y || 0)) > 0.0001
+    || Math.abs((element.width || 0) - (originalBounds.width || 0)) > 0.0001
+    || Math.abs((element.height || 0) - (originalBounds.height || 0)) > 0.0001;
+}
+
+function needsOriginalCover(element) {
+  return Boolean(element.sourceTextId) && (hasSourceTextChanges(element) || element.id === editingTextId.value);
+}
+
+function sourceCoverStyle(element) {
+  const bounds = element.originalBounds || element;
+  return {
+    left: `${bounds.x * 100}%`,
+    top: `${bounds.y * 100}%`,
+    width: `${bounds.width * 100}%`,
+    height: `${bounds.height * 100}%`,
+    backgroundColor: normalizeColor(element.backgroundColor, '#ffffff')
+  };
+}
+
+function shouldRenderText(element) {
+  return !element.deleted && (!element.sourceTextId || hasSourceTextChanges(element) || element.id === editingTextId.value);
+}
+
+function setTextEditorRef(elementId, node) {
+  if (node) textEditorRefs.set(elementId, node);
+  else textEditorRefs.delete(elementId);
+}
+
+function handleTextPointerDown(event, element) {
+  if (element.id !== editingTextId.value) startMove(event, element.id);
+}
+
+async function startTextEditing(elementId) {
+  const element = findElement(elementId);
+  if (!element || element.type !== 'text' || element.deleted) return;
+  selectedId.value = elementId;
+  editingTextId.value = elementId;
+  await nextTick();
+  const textEditor = textEditorRefs.get(elementId);
+  fitTextElementWidth(element, textEditor);
+  await nextTick();
+  textEditorRefs.get(elementId)?.focus();
+  selectTextContents(textEditorRefs.get(elementId));
+}
+
+function updateTextContent(event, elementId) {
+  const element = findElement(elementId);
+  if (!element) return;
+  element.text = event.currentTarget.innerText.replace(/\r/g, '');
+  resizeTextElement(element, event.currentTarget);
+}
+
+function finishTextEditing(event, elementId) {
+  const element = findElement(elementId);
+  if (element) {
+    element.text = event.currentTarget.innerText.replace(/\r/g, '');
+    resizeTextElement(element, event.currentTarget);
+  }
+  if (editingTextId.value === elementId) editingTextId.value = null;
+}
+
+function resizeTextElement(element, textEditor) {
+  const surfaceHeight = pageSurfaceRef.value?.clientHeight;
+  if (!surfaceHeight || !textEditor) return;
+  const requiredHeight = textEditor.scrollHeight / surfaceHeight;
+  element.height = clamp(Math.max(element.height, requiredHeight), 0.04, 1 - element.y);
+}
+
+/**
+ * 双击原 PDF 文字时，按浏览器实际字体度量补足单行显示所需的宽度。
+ * PDF 内嵌字体与本地替代字体的字宽可能略有不同，不能只依赖 PDF 文本项的原始宽度。
+ * @param {Object} element - 当前文字元素。
+ * @param {HTMLElement | undefined} textEditor - 内容可编辑文字节点。
+ * @returns {void}
+ */
+function fitTextElementWidth(element, textEditor) {
+  const surface = pageSurfaceRef.value;
+  if (!surface || !textEditor || !element.text) return;
+
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return;
+  const styles = window.getComputedStyle(textEditor);
+  context.font = `${styles.fontWeight} ${styles.fontSize} ${styles.fontFamily}`;
+  const longestLine = Math.max(...String(element.text).split('\n').map(line => context.measureText(line).width));
+  const requiredWidth = Math.ceil(longestLine + 2);
+  const surfaceWidth = surface.clientWidth;
+  if (!surfaceWidth || requiredWidth <= element.width * surfaceWidth) return;
+
+  const targetWidth = Math.min(requiredWidth / surfaceWidth, 1);
+  const rightEdge = Math.min(1, element.x + targetWidth);
+  element.x = Math.max(0, rightEdge - targetWidth);
+  element.width = Math.max(element.width, rightEdge - element.x);
+}
+
+function selectTextContents(node) {
+  if (!node) return;
+  const selection = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
 }
 
 function normalizeColor(value, fallback = '#ffffff') {
@@ -534,22 +890,27 @@ function observeCanvasViewport() {
   --editor-panel: #ffffff;
   --editor-surface: #eaf0f6;
   --editor-accent: #2563eb;
-  min-height: 100dvh;
+  --editor-topbar-height: 72px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   color: var(--editor-ink);
   background: #f8fafc;
   font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 .pdf-page-editor__topbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  min-height: 80px;
-  padding: 12px clamp(16px, 3vw, 40px);
+  flex: 0 0 var(--editor-topbar-height);
+  min-height: 0;
+  padding: 8px clamp(16px, 3vw, 40px);
   border-bottom: 1px solid var(--editor-line);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
@@ -575,7 +936,7 @@ function observeCanvasViewport() {
 
 .pdf-page-editor__eyebrow,
 .pdf-page-editor__panel-heading > span,
-.pdf-page-editor__canvas-heading > span:first-child {
+.pdf-page-editor__canvas-float-label {
   color: var(--editor-accent);
   font-size: 11px;
   font-weight: 700;
@@ -615,20 +976,32 @@ function observeCanvasViewport() {
   font-weight: 600;
 }
 
-.pdf-page-editor__actions :deep(.el-button) {
+.pdf-page-editor__actions > :deep(.el-button) {
   min-width: 96px;
-  min-height: 40px;
+  min-height: 36px;
   font-weight: 600;
+}
+
+.pdf-page-editor__history-actions :deep(.el-button) {
+  min-width: 38px;
+  min-height: 36px;
+  padding-inline: 10px;
 }
 
 .pdf-page-editor__workspace {
   display: grid;
+  flex: 1;
   grid-template-columns: 188px minmax(0, 1fr) 288px;
-  min-height: calc(100dvh - 81px);
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .pdf-page-editor__tools,
 .pdf-page-editor__inspector {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 16px;
   background: var(--editor-panel);
 }
@@ -690,23 +1063,44 @@ function observeCanvasViewport() {
 .pdf-page-editor__canvas-panel {
   display: flex;
   flex-direction: column;
+  position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: 18px clamp(16px, 2.4vw, 32px) 28px;
   background-color: var(--editor-surface);
   background-image: radial-gradient(#c8d2de 0.8px, transparent 0.8px);
   background-size: 16px 16px;
 }
 
-.pdf-page-editor__canvas-heading {
+.pdf-page-editor__canvas-float {
+  position: fixed;
+  z-index: 20;
+  top: calc(var(--editor-topbar-height) + 12px);
+  left: 50%;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 26px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 48px);
+  min-height: 42px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid rgba(203, 213, 225, 0.92);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(12px);
+  transform: translateX(-50%);
 }
 
-.pdf-page-editor__canvas-heading > span:last-child {
+.pdf-page-editor__canvas-float-status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pdf-page-editor__canvas-float-status > span {
   overflow: hidden;
   color: #667085;
   font-size: 12px;
@@ -716,10 +1110,54 @@ function observeCanvasViewport() {
   white-space: nowrap;
 }
 
-.pdf-page-editor__error {
-  margin: 0 0 12px;
+.pdf-page-editor__canvas-float-label {
+  flex: none;
+}
+
+.pdf-page-editor__canvas-float-source {
+  flex: none;
+  max-width: 176px;
+  padding-left: 8px;
+  border-left: 1px solid #d9e0ea;
+}
+
+.pdf-page-editor__canvas-float-error {
+  max-width: 260px;
+  margin: 0;
+  overflow: hidden;
   color: #b42318;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-page-editor__zoom-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d7e1ee;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.pdf-page-editor__zoom-control strong {
+  min-width: 42px;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+}
+
+.pdf-page-editor__zoom-control :deep(.el-button) {
+  min-height: 28px;
+  padding: 4px 7px;
+  color: #475467;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .pdf-page-editor__canvas-scroll {
@@ -727,10 +1165,15 @@ function observeCanvasViewport() {
   flex: 1;
   align-items: flex-start;
   justify-content: center;
-  min-height: 540px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 22px;
+  scrollbar-gutter: stable both-edges;
+}
+
+.pdf-page-editor__canvas-scroll.is-zoomed {
+  justify-content: flex-start;
 }
 
 .pdf-page-editor__page-surface {
@@ -740,7 +1183,7 @@ function observeCanvasViewport() {
   line-height: 0;
   vertical-align: top;
   background: #fff;
-  max-width: 100%;
+  max-width: none;
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
@@ -763,6 +1206,11 @@ function observeCanvasViewport() {
   line-height: 1.35;
 }
 
+.pdf-page-editor__source-cover {
+  position: absolute;
+  pointer-events: none;
+}
+
 .pdf-page-editor__element {
   position: absolute;
   display: flex;
@@ -781,15 +1229,41 @@ function observeCanvasViewport() {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 
+.pdf-page-editor__element.is-source-text {
+  cursor: text;
+  padding: 0;
+}
+
+.pdf-page-editor__element.is-source-text:hover {
+  outline: 1px dashed rgba(37, 99, 235, 0.7);
+}
+
+.pdf-page-editor__element.is-editing {
+  z-index: 3;
+  cursor: text;
+}
+
 .pdf-page-editor__element--text {
-  padding: 2px 4px;
+  padding: 0;
   white-space: pre-wrap;
   word-break: break-word;
   background: rgba(255, 255, 255, 0.08);
 }
 
 .pdf-page-editor__text {
+  display: block;
   width: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pdf-page-editor__text[contenteditable='true'] {
+  padding: 0;
+  outline: 0;
+  caret-color: var(--editor-accent);
+  cursor: text;
 }
 
 .pdf-page-editor__element--image img {
@@ -823,6 +1297,23 @@ function observeCanvasViewport() {
 
 .pdf-page-editor__field :deep(.el-input-number) {
   width: 100%;
+}
+
+.pdf-page-editor__field :deep(.el-select) {
+  width: 100%;
+}
+
+.pdf-page-editor__field :deep(.el-radio-group) {
+  display: flex;
+}
+
+.pdf-page-editor__field :deep(.el-radio-button) {
+  flex: 1;
+}
+
+.pdf-page-editor__field :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding-inline: 6px;
 }
 
 .pdf-page-editor__color-control {
@@ -907,8 +1398,29 @@ function observeCanvasViewport() {
 }
 
 @media (max-width: 860px) {
+  .pdf-page-editor {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .pdf-page-editor__topbar {
+    position: sticky;
+    top: 0;
+    flex-basis: auto;
+    min-height: var(--editor-topbar-height);
+  }
+
   .pdf-page-editor__workspace {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdf-page-editor__tools,
+  .pdf-page-editor__inspector {
+    overflow: visible;
   }
 
   .pdf-page-editor__tools {
@@ -931,6 +1443,10 @@ function observeCanvasViewport() {
 
   .pdf-page-editor__canvas-scroll {
     min-height: 480px;
+  }
+
+  .pdf-page-editor__canvas-float {
+    top: calc(var(--editor-topbar-height) + 12px);
   }
 
   .pdf-page-editor__inspector {
@@ -969,12 +1485,17 @@ function observeCanvasViewport() {
     padding: 14px 0 18px;
   }
 
-  .pdf-page-editor__canvas-heading {
-    padding: 0 16px;
+  .pdf-page-editor__canvas-float {
+    top: 112px;
+    right: 12px;
+    left: 12px;
+    justify-content: flex-end;
+    max-width: none;
+    transform: none;
   }
 
-  .pdf-page-editor__canvas-heading > span:last-child {
-    max-width: 58vw;
+  .pdf-page-editor__canvas-float-status > span:not(.pdf-page-editor__canvas-float-label) {
+    display: none;
   }
 
   .pdf-page-editor__canvas-scroll {
