@@ -4,7 +4,17 @@
   使用场景: 应用的主视图
 -->
 <template>
-  <div class="pdf-editor">
+  <PdfPageEditor
+    v-if="editingPage"
+    :file-name="editingPage.fileName"
+    :page-num="editingPage.pageNum"
+    :pdf-bytes="editingPage.pdfBytes"
+    :elements="editingPage.elements"
+    @back="closePageEditor"
+    @save="savePageElements"
+  />
+
+  <div v-else class="pdf-editor">
     <FileDetail
       v-if="viewingFile"
       :file="viewingFile"
@@ -12,6 +22,7 @@
       :loading="loading"
       @close="closeFileDetail"
       @update-pages="(pages) => updatePageOrder(viewingFileId, pages)"
+      @edit-page="(pageIndex) => openPageEditor(viewingFileId, pageIndex)"
       @rename="(newName) => renameFile(viewingFileId, newName)"
     />
 
@@ -149,7 +160,9 @@
         :visible="previewVisible"
         :page-num="previewPageNum"
         :pdf-bytes="previewPdfBytes"
+        :elements="previewPageElements"
         @close="closePreview"
+        @edit="openPageEditor(previewFileId, 0)"
       />
 
       <RestoreDialog
@@ -175,6 +188,7 @@ import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
 import RestoreDialog from '../components/RestoreDialog.vue';
 import ToastMessage from '../components/ToastMessage.vue';
 import FileDetail from './FileDetail.vue';
+import PdfPageEditor from './PdfPageEditor.vue';
 import { usePdf } from '../composables/usePdf';
 import { useDragScroll } from '../composables/useDragScroll';
 import { useHistory } from '../composables/useHistory';
@@ -206,6 +220,7 @@ const {
   renderPage,
   renderFileCover,
   updatePageOrder,
+  updatePageElements,
   renameFile,
   openFileDetail,
   closeFileDetail,
@@ -231,6 +246,7 @@ const restoreDialogVisible = ref(false);
 const previewVisible = ref(false);
 const previewPageNum = ref(1);
 const previewFileId = ref(null);
+const editingPage = ref(null);
 const dragState = ref({ isDragging: false, draggedId: null, isDraggedSelected: false });
 const suppressCardClick = ref(false);
 const lastClickedFileId = ref(null);
@@ -267,6 +283,12 @@ const previewPdfBytes = computed(() => {
   if (!entry || entry.pages.length === 0) return null;
   const orig = originals.value.get(entry.pages[0].originalFileId);
   return orig?.bytes || null;
+});
+
+// 单页文件从入口预览时始终编辑其唯一的页面引用。
+const previewPageElements = computed(() => {
+  const entry = files.value.find(f => f.id === previewFileId.value);
+  return entry?.pages[0]?.elements || [];
 });
 
 const displayItems = computed({
@@ -405,12 +427,50 @@ function closePreview() {
   previewVisible.value = false;
 }
 
+/**
+ * 进入独立页面编辑工作台。页面引用保存的是当前文件中的位置，原始 PDF 字节由原始文件映射提供。
+ * @param {string} fileId - 当前编辑文件的 ID。
+ * @param {number} pageIndex - 页面在当前文件中的索引。
+ * @returns {void}
+ */
+function openPageEditor(fileId, pageIndex) {
+  const file = files.value.find(entry => entry.id === fileId);
+  const page = file?.pages?.[pageIndex];
+  const original = page && originals.value.get(page.originalFileId);
+  if (!file || !page || !original?.bytes) return;
+
+  editingPage.value = {
+    fileId,
+    pageIndex,
+    pageNum: page.originalPageIndex + 1,
+    pdfBytes: original.bytes,
+    elements: page.elements || [],
+    fileName: file.name
+  };
+  closePreview();
+}
+
+/**
+ * 保存独立工作台提交的页面元素，并保持在编辑页以便继续调整。
+ * @param {Array} elements - 已规范化的页面覆盖元素。
+ * @returns {void}
+ */
+function savePageElements(elements) {
+  if (!editingPage.value) return;
+  updatePageElements(editingPage.value.fileId, editingPage.value.pageIndex, elements);
+  editingPage.value = { ...editingPage.value, elements };
+}
+
+function closePageEditor() {
+  editingPage.value = null;
+}
+
 function preventDragDefaults(e) {
   if (e.dataTransfer.types.includes('Files')) e.preventDefault();
 }
 
 function handleKeyDown(e) {
-  if (isEditingFile.value) return;
+  if (isEditingFile.value || editingPage.value) return;
 
   // 撤销 Ctrl + Z
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') {

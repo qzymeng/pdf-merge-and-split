@@ -6,7 +6,7 @@
  * 数据模型：
  *   OriginalFile（原始文件）：id, name, fingerprint, numPages — 不存储 bytes
  *   FileEntry（文件条目）：id, name, pages[]
- *     PageRef：originalFileId, originalPageIndex
+ *     PageRef：originalFileId, originalPageIndex, elements
  */
 
 const STORAGE_KEY = 'pdf-editor-metadata';
@@ -31,7 +31,7 @@ export function createFingerprint(file) {
  */
 export function saveMetadata(originals, entries) {
   const data = {
-    version: 2,
+    version: 3,
     timestamp: Date.now(),
     originals: [...originals.values()].map(o => ({
       id: o.id,
@@ -46,7 +46,9 @@ export function saveMetadata(originals, entries) {
       pages: e.pages.map(p => ({
         originalFileId: p.originalFileId,
         originalPageIndex: p.originalPageIndex,
-        deleted: p.deleted || false
+        deleted: p.deleted || false,
+        // 页面元素采用归一化坐标；图片以 data URL 保存，刷新页面后仍可继续编辑。
+        elements: p.elements || []
       }))
     }))
   };
@@ -69,8 +71,8 @@ export function loadMetadata() {
     const data = JSON.parse(raw);
     if (!data) return null;
 
-    // v2 格式
-    if (data.version === 2 && data.originals && data.entries) {
+    // v2 没有页面元素，读取后会按空数组兼容；v3 起持久化元素数据。
+    if ((data.version === 2 || data.version === 3) && data.originals && data.entries) {
       return data;
     }
 

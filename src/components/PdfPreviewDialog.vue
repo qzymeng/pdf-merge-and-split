@@ -14,6 +14,10 @@
     @close="$emit('close')"
   >
     <div class="preview-container">
+      <div class="preview-actions">
+        <el-button type="primary" @click="emit('edit')">编辑页面元素</el-button>
+        <span v-if="elements.length > 0">已保存 {{ elements.length }} 个元素，导出时会写入 PDF</span>
+      </div>
       <div class="preview-scroll">
         <canvas ref="canvasRef" :style="canvasStyle"></canvas>
       </div>
@@ -40,7 +44,7 @@
 
 <script setup>
 import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
-import { renderPageToCanvas } from '../services/pdfService';
+import { drawPageElementsToCanvas, renderPageToCanvas } from '../services/pdfService';
 
 const props = defineProps({
   visible: {
@@ -54,10 +58,14 @@ const props = defineProps({
   pdfBytes: {
     type: Object,
     default: null
+  },
+  elements: {
+    type: Array,
+    default: () => []
   }
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'edit']);
 
 const canvasRef = ref(null);
 const zoomPercent = ref(80);
@@ -103,6 +111,12 @@ watch(() => props.visible, async (newVal) => {
   }
 });
 
+watch(() => props.elements, async () => {
+  if (!props.visible) return;
+  await nextTick();
+  await renderPreview();
+}, { deep: true });
+
 async function renderPreview() {
   if (!canvasRef.value || !props.pdfBytes || isRendering.value) return;
 
@@ -110,6 +124,7 @@ async function renderPreview() {
   try {
     // 使用更高清的缩放比例渲染基础画布，避免放大后模糊
     await renderPageToCanvas(props.pdfBytes, props.pageNum, canvasRef.value, 1.5);
+    await drawPageElementsToCanvas(canvasRef.value, props.elements);
   } finally {
     isRendering.value = false;
   }
@@ -135,10 +150,23 @@ async function renderPreview() {
 
 .preview-container {
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: flex-start;
   background: #f5f7fa;
   padding: 16px;
+}
+
+.preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 12px;
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .preview-scroll {
@@ -234,6 +262,12 @@ async function renderPreview() {
     flex: 1;
     overflow: hidden;
     padding: 8px;
+  }
+
+  .preview-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .preview-scroll {

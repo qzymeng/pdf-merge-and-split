@@ -4,7 +4,7 @@
  *
  * 数据模型：
  *   originals: Map<id, { id, name, fingerprint, numPages, bytes }>  — 原始文件，不显示
- *   files: [{ id, name, deleted, pages: [{ originalFileId, originalPageIndex, deleted }] }]  — 文件条目
+ *   files: [{ id, name, deleted, pages: [{ originalFileId, originalPageIndex, deleted, elements }] }]  — 文件条目
  *
  * 删除模型：
  *   标记删除（软删除）：entry.deleted / page.deleted，不参与导出和选择，保留排序和缺失恢复
@@ -20,6 +20,8 @@ import {
   loadPdfFile,
   getPdfInfo,
   renderPageToCanvas,
+  drawPageElementsToCanvas,
+  drawPageElements,
   downloadPdf
 } from '../services/pdfService';
 import { saveMetadata, loadMetadata, createFingerprint } from '../utils/persistence';
@@ -137,7 +139,8 @@ export function usePdf() {
               pages: Array.from({ length: info.numPages }, (_, i) => ({
                 originalFileId: matchedOrigId,
                 originalPageIndex: i,
-                deleted: false
+                deleted: false,
+                elements: []
               }))
             });
           } else if (!isRestoring) {
@@ -165,7 +168,8 @@ export function usePdf() {
             pages: Array.from({ length: info.numPages }, (_, i) => ({
               originalFileId: origId,
               originalPageIndex: i,
-              deleted: false
+              deleted: false,
+              elements: []
             }))
           });
         }
@@ -194,7 +198,10 @@ export function usePdf() {
       id: `entry_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name: `${entry.name}_${i + 1}`,
       deleted: entry.deleted || pageRef.deleted || false,
-      pages: [{ ...pageRef }]
+      pages: [{
+        ...pageRef,
+        elements: (pageRef.elements || []).map(element => ({ ...element }))
+      }]
     }));
 
     files.value.splice(entryIndex, 1, ...singlePageEntries);
@@ -236,7 +243,8 @@ export function usePdf() {
       pages: entry.pages.map(p => ({
         originalFileId: p.originalFileId,
         originalPageIndex: p.originalPageIndex,
-        deleted: false
+        deleted: false,
+        elements: (p.elements || []).map(element => ({ ...element }))
       }))
     };
 
@@ -424,6 +432,7 @@ export function usePdf() {
 
     try {
       await renderPageToCanvas(orig.bytes, pageRef.originalPageIndex + 1, canvas, scale);
+      await drawPageElementsToCanvas(canvas, pageRef.elements);
     } catch (e) {
       console.error('页面渲染失败:', pageNum, e);
     }
@@ -444,6 +453,7 @@ export function usePdf() {
 
     try {
       await renderPageToCanvas(orig.bytes, pageRef.originalPageIndex + 1, canvas, scale);
+      await drawPageElementsToCanvas(canvas, pageRef.elements);
     } catch (e) {
       console.error('封面渲染失败:', e);
     }
@@ -452,6 +462,17 @@ export function usePdf() {
   function updatePageOrder(fileId, newPages) {
     const entry = files.value.find(f => f.id === fileId);
     if (entry) entry.pages = newPages;
+  }
+
+  /**
+   * 保存某个页面的编辑覆盖层。元素属于当前文件条目中的 PageRef，合并、排序和复制后仍会随页面导出。
+   * @param {string} fileId - 文件条目 ID。
+   * @param {number} pageIndex - 当前文件内的页面索引。
+   * @param {Array<Object>} elements - 归一化坐标的页面元素。
+   */
+  function updatePageElements(fileId, pageIndex, elements) {
+    const pageRef = files.value.find(entry => entry.id === fileId)?.pages[pageIndex];
+    if (pageRef) pageRef.elements = elements;
   }
 
   function openFileDetail(fileId) {
@@ -486,6 +507,7 @@ export function usePdf() {
         if (!orig || !orig.bytes) continue;
         const srcDoc = await PDFDocument.load(orig.bytes);
         const [copiedPage] = await mergedPdf.copyPages(srcDoc, [pageRef.originalPageIndex]);
+        await drawPageElements(mergedPdf, copiedPage, pageRef.elements);
         mergedPdf.addPage(copiedPage);
       }
 
@@ -528,6 +550,7 @@ export function usePdf() {
             if (!orig || !orig.bytes) continue;
             const srcDoc = await PDFDocument.load(orig.bytes);
             const [copiedPage] = await mergedPdf.copyPages(srcDoc, [pageRef.originalPageIndex]);
+            await drawPageElements(mergedPdf, copiedPage, pageRef.elements);
             mergedPdf.addPage(copiedPage);
           }
           zip.file(`${entry.name}.pdf`, await mergedPdf.save());
@@ -588,7 +611,8 @@ export function usePdf() {
       pages: (e.pages || []).map(p => ({
         originalFileId: p.originalFileId,
         originalPageIndex: p.originalPageIndex,
-        deleted: p.deleted || false
+        deleted: p.deleted || false,
+        elements: (p.elements || []).map(element => ({ ...element }))
       }))
     }));
 
@@ -674,6 +698,7 @@ export function usePdf() {
     renderPage,
     renderFileCover,
     updatePageOrder,
+    updatePageElements,
     openFileDetail,
     closeFileDetail,
     exportFile,

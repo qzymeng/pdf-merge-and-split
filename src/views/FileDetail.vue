@@ -79,7 +79,9 @@
       :visible="previewVisible"
       :page-num="previewPageNum"
       :pdf-bytes="previewPdfBytes"
+      :elements="previewPageElements"
       @close="closePreview"
+      @edit="$emit('edit-page', previewPageIndex)"
     />
   </div>
 </template>
@@ -90,7 +92,7 @@ import { ArrowLeft } from '@element-plus/icons-vue';
 import draggable from 'vuedraggable';
 import PageThumbnail from '../components/PageThumbnail.vue';
 import PdfPreviewDialog from '../components/PdfPreviewDialog.vue';
-import { renderPageToCanvas } from '../services/pdfService';
+import { drawPageElementsToCanvas, renderPageToCanvas } from '../services/pdfService';
 import { useDragScroll } from '../composables/useDragScroll';
 
 const { scrollFn, scrollSensitivity, scrollSpeed, onDragStart: scrollDragStart, onDragEnd: scrollDragEnd } = useDragScroll();
@@ -110,7 +112,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['close', 'update-pages', 'rename']);
+const emit = defineEmits(['close', 'update-pages', 'edit-page', 'rename']);
 
 // 本地页面副本，用于拖拽排序
 const localPages = ref(props.file ? [...props.file.pages] : []);
@@ -159,6 +161,10 @@ const previewPdfBytes = computed(() => {
   return orig?.bytes || null;
 });
 
+const previewPageElements = computed(() =>
+  localPages.value[previewPageIndex.value]?.elements || []
+);
+
 function isPageMissing(pageRef) {
   const orig = props.originals.get(pageRef.originalFileId);
   return !orig || !orig.bytes;
@@ -178,6 +184,7 @@ async function handleRenderPage(pageRef, canvas) {
   if (!orig || !orig.bytes) return;
   try {
     await renderPageToCanvas(orig.bytes, pageRef.originalPageIndex + 1, canvas, 0.3);
+    await drawPageElementsToCanvas(canvas, pageRef.elements);
   } catch (e) {
     console.error('页面渲染失败:', pageRef.originalPageIndex + 1, e);
   }
@@ -225,6 +232,7 @@ function handlePageClick(pageIndex) {
 function closePreview() {
   previewVisible.value = false;
 }
+
 
 function startEdit() {
   editingName.value = props.file.name;
