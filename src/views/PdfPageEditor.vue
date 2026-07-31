@@ -7,7 +7,7 @@
   <div class="pdf-page-editor">
     <header class="pdf-page-editor__topbar">
       <div class="pdf-page-editor__identity">
-        <el-button class="pdf-page-editor__back" text @click="emit('back')">返回文件</el-button>
+        <el-button class="pdf-page-editor__back" text @click="handleBack">返回文件</el-button>
         <div class="pdf-page-editor__title">
           <span class="pdf-page-editor__eyebrow">页面编辑</span>
           <h1>{{ fileName || '未命名 PDF' }}</h1>
@@ -21,13 +21,12 @@
         </span>
         <el-button-group class="pdf-page-editor__history-actions" aria-label="编辑历史操作">
           <el-tooltip content="撤销 (Ctrl+Z)" placement="bottom">
-            <el-button :icon="RefreshLeft" :disabled="undoDisabled && !isDirty" aria-label="撤销" @click="requestHistoryAction('undo')" />
+            <el-button :icon="RefreshLeft" :disabled="!canUndoElements" aria-label="撤销" @click="requestHistoryAction('undo')" />
           </el-tooltip>
           <el-tooltip content="重做 (Ctrl+Y 或 Ctrl+Shift+Z)" placement="bottom">
-            <el-button :icon="RefreshRight" :disabled="redoDisabled" aria-label="重做" @click="requestHistoryAction('redo')" />
+            <el-button :icon="RefreshRight" :disabled="!canRedoElements" aria-label="重做" @click="requestHistoryAction('redo')" />
           </el-tooltip>
         </el-button-group>
-        <el-button type="primary" :loading="isRendering" @click="saveElements">保存编辑</el-button>
       </div>
     </header>
 
@@ -71,7 +70,12 @@
           </div>
         </aside>
 
-        <div ref="canvasScrollRef" class="pdf-page-editor__canvas-scroll" :class="{ 'is-zoomed': viewZoom > 100 }">
+        <div
+          ref="canvasScrollRef"
+          class="pdf-page-editor__canvas-scroll"
+          :class="{ 'is-zoomed': viewZoom > 100 }"
+          @pointerdown="handleScrollPointerDown"
+        >
           <div
             ref="pageSurfaceRef"
             class="pdf-page-editor__page-surface"
@@ -110,16 +114,28 @@
                 @keydown.delete.prevent="deleteSelected"
                 @keydown.backspace.prevent="deleteSelected"
               >
-                <span
-                  v-if="element.type === 'text' && shouldRenderText(element)"
-                  :ref="node => setTextEditorRef(element.id, node)"
-                  class="pdf-page-editor__text"
-                  :contenteditable="element.id === editingTextId"
-                  :aria-label="element.id === editingTextId ? '正在编辑 PDF 文字' : undefined"
-                  @pointerdown.stop="handleTextPointerDown($event, element)"
-                  @input="updateTextContent($event, element.id)"
-                  @blur="finishTextEditing($event, element.id)"
-                >{{ element.text }}</span>
+                <template v-if="element.type === 'text' && shouldRenderText(element)">
+                  <!--
+                    编辑态：内容由 startTextEditing 命令式写入，模板不做插值。
+                    否则每次输入都会改动 element.text，触发 Vue 重写文本节点，光标被重置到开头。
+                  -->
+                  <span
+                    v-if="element.id === editingTextId"
+                    :ref="node => setTextEditorRef(element.id, node)"
+                    class="pdf-page-editor__text"
+                    contenteditable="true"
+                    aria-label="正在编辑 PDF 文字"
+                    @pointerdown.stop="handleTextPointerDown($event, element)"
+                    @input="updateTextContent($event, element.id)"
+                    @blur="finishTextEditing($event, element.id)"
+                  ></span>
+                  <!-- 展示态：随 element.text 响应式更新，可反映属性面板文本框的修改 -->
+                  <span
+                    v-else
+                    class="pdf-page-editor__text"
+                    @pointerdown.stop="handleTextPointerDown($event, element)"
+                  >{{ element.text }}</span>
+                </template>
                 <img v-else-if="element.type === 'image'" :src="element.src" alt="已添加图片元素" />
                 <span
                   v-if="element.id === selectedId"
@@ -233,24 +249,38 @@
         </div>
       </aside>
     </main>
+
+    <!--
+      小屏遮罩：编辑页依赖三栏布局与精细指针操作，窄屏无法胜任。
+      显隐完全交给 CSS 媒体查询（≤860px，与工作区塌成单列的断点一致），
+      无需 JS 监听，避免额外状态。
+    -->
+    <div class="pdf-page-editor__mobile-guard" role="alertdialog" aria-modal="true" aria-labelledby="editor-guard-title">
+      <div class="pdf-page-editor__mobile-guard-card">
+        <span class="pdf-page-editor__mobile-guard-icon">
+          <el-icon><Monitor /></el-icon>
+        </span>
+        <h2 id="editor-guard-title">请使用电脑或大屏幕设备</h2>
+        <p>页面编辑需要更宽的屏幕来精确操作元素，请切换到电脑或平板横屏后再进入编辑。</p>
+        <el-button type="primary" plain @click="emit('back')">返回文件</el-button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { RefreshLeft, RefreshRight } from '@element-plus/icons-vue';
+import { RefreshLeft, RefreshRight, Monitor } from '@element-plus/icons-vue';
 import { getPageTextBlocks, inferTextBlockColors, renderPageToCanvas } from '../services/pdfService';
 
 const props = defineProps({
   fileName: { type: String, default: '' },
   pageNum: { type: Number, required: true },
   pdfBytes: { type: Object, default: null },
-  elements: { type: Array, default: () => [] },
-  undoDisabled: { type: Boolean, default: true },
-  redoDisabled: { type: Boolean, default: true }
+  elements: { type: Array, default: () => [] }
 });
 
-const emit = defineEmits(['back', 'save', 'undo', 'redo']);
+const emit = defineEmits(['back', 'save']);
 
 const canvasRef = ref(null);
 const pageSurfaceRef = ref(null);
@@ -261,6 +291,7 @@ const sourceTextBlocks = ref([]);
 const selectedId = ref(null);
 const editingTextId = ref(null);
 const isSampling = ref(false);
+const panState = ref(null);
 const isRendering = ref(false);
 const isExtractingText = ref(false);
 const errorText = ref('');
@@ -272,6 +303,16 @@ const viewZoom = ref(100);
 let pageResizeObserver = null;
 let canvasViewportObserver = null;
 const textEditorRefs = new Map();
+// 复用同一离屏画布测量文字宽度，避免每次输入新建 canvas。
+const measureCanvas = document.createElement('canvas');
+
+// 页面元素的撤销/重做独立于主页面的文件排序历史：只记录当前页可持久化元素的快照。
+// 每次打开页面重建，不写 localStorage，退出即释放。
+const elementUndoStack = ref([]);
+const elementRedoStack = ref([]);
+let isHistoryRestoring = false;
+const canUndoElements = computed(() => elementUndoStack.value.length > 1);
+const canRedoElements = computed(() => elementRedoStack.value.length > 0);
 
 const selectedElement = computed(() =>
   localElements.value.find(element => element.id === selectedId.value) || null
@@ -287,7 +328,7 @@ const savedElementCount = computed(() => persistedElements.value.length);
 const isDirty = computed(() => JSON.stringify(persistedElements.value) !== JSON.stringify(props.elements || []));
 const saveStateText = computed(() => {
   if (isSampling.value) return '取色中';
-  return isDirty.value ? '未保存的编辑' : '已保存';
+  return isDirty.value ? '正在自动保存…' : '已自动保存';
 });
 const statusText = computed(() => {
   if (isSampling.value) return '取色中 · 点击页面取色，Esc 取消';
@@ -318,16 +359,78 @@ async function initializeEditor() {
   isSampling.value = false;
   viewZoom.value = 100;
   errorText.value = '';
+  resetElementHistory();
   await nextTick();
   await renderPage();
   await loadSourceTextBlocks();
 }
 
 watch(() => props.elements, elements => {
+  // 撤销/重做由本组件内部驱动，回灌 props 时不重复合并，避免覆盖刚恢复的快照。
+  if (isHistoryRestoring) return;
   localElements.value = mergeWithSourceText(elements);
 }, { deep: true });
 
 watch(() => [props.pdfBytes, props.pageNum], initializeEditor);
+
+// 自动保存 + 元素历史：任何改动都在防抖后落盘并记录一次快照。
+// 元素拖动会连续触发，防抖避免刷屏式写历史与刷屏式保存。
+let autoSaveTimer = null;
+const AUTO_SAVE_DELAY = 400;
+const MAX_ELEMENT_HISTORY = 50;
+watch(persistedElements, () => {
+  // 撤销/重做回灌期间不再记录历史，避免把恢复动作本身又压入栈造成回环。
+  if (isHistoryRestoring) return;
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(commitElementChange, AUTO_SAVE_DELAY);
+}, { deep: true });
+
+/**
+ * 防抖结束后提交一次元素改动：先记录历史快照，再按需落盘。
+ * @returns {void}
+ */
+function commitElementChange() {
+  autoSaveTimer = null;
+  pushElementHistory();
+  if (isDirty.value) saveElements();
+}
+
+/**
+ * 将当前可持久化元素压入编辑器内部撤销栈。与栈顶一致则跳过，避免重复快照。
+ * @returns {void}
+ */
+function pushElementHistory() {
+  const snapshot = cloneElements(persistedElements.value);
+  const top = elementUndoStack.value[elementUndoStack.value.length - 1];
+  if (top && JSON.stringify(top) === JSON.stringify(snapshot)) return;
+  elementUndoStack.value.push(snapshot);
+  if (elementUndoStack.value.length > MAX_ELEMENT_HISTORY) elementUndoStack.value.shift();
+  elementRedoStack.value = [];
+}
+
+/**
+ * 重建编辑器内部历史栈，以当前页面的可持久化元素作为唯一基线。
+ * 每次切换页面调用，确保不同页面的撤销互不干扰。
+ * @returns {void}
+ */
+function resetElementHistory() {
+  elementUndoStack.value = [cloneElements(persistedElements.value)];
+  elementRedoStack.value = [];
+}
+
+/**
+ * 立即落盘尚未写入的改动，取消待触发的防抖计时。
+ * 撤销/重做与离开编辑页前调用，确保历史与父级都拿到最新快照。
+ * @returns {void}
+ */
+function flushAutoSave() {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+    commitElementChange();
+  } else if (isDirty.value) {
+    saveElements();
+  }
+}
 
 onMounted(async () => {
   window.addEventListener('keydown', handleWindowKeyDown);
@@ -335,12 +438,22 @@ onMounted(async () => {
   await initializeEditor();
 });
 onUnmounted(() => {
+  flushAutoSave();
   pageResizeObserver?.disconnect();
   canvasViewportObserver?.disconnect();
   window.removeEventListener('keydown', handleWindowKeyDown);
-  window.removeEventListener('pointermove', handlePointerMove);
-  window.removeEventListener('pointerup', finishTransform);
+  finishTransform();
+  finishPan();
 });
+
+/**
+ * 返回文件列表前先落盘未保存的改动，避免防抖计时未触发就离开导致丢失。
+ * @returns {void}
+ */
+function handleBack() {
+  flushAutoSave();
+  emit('back');
+}
 
 /**
  * 重新渲染当前 PDF 页面。画布保持原始像素数据，供吸管直接读取颜色。
@@ -384,13 +497,16 @@ async function loadSourceTextBlocks() {
 }
 
 function addText() {
+  const width = 0.42;
+  const height = 0.12;
+  const { x, y } = placeInView(width, height);
   const element = {
     id: createElementId(),
     type: 'text',
-    x: 0.18,
-    y: 0.18,
-    width: 0.42,
-    height: 0.12,
+    x,
+    y,
+    width,
+    height,
     text: '输入文字',
     color: '#111827',
     fontSize: 0.03,
@@ -404,13 +520,16 @@ function addText() {
 }
 
 function addMask() {
+  const width = 0.3;
+  const height = 0.09;
+  const { x, y } = placeInView(width, height);
   const element = {
     id: createElementId(),
     type: 'mask',
-    x: 0.22,
-    y: 0.22,
-    width: 0.3,
-    height: 0.09,
+    x,
+    y,
+    width,
+    height,
     color: '#ffffff'
   };
   localElements.value.push(element);
@@ -447,17 +566,46 @@ async function handleImageChange(event) {
     errorText.value = error.message || '图片读取失败，请重试。';
     return;
   }
+  const width = 0.26;
+  const height = 0.16;
+  const { x, y } = placeInView(width, height);
   const element = {
     id: createElementId(),
     type: 'image',
-    x: 0.2,
-    y: 0.2,
-    width: 0.26,
-    height: 0.16,
+    x,
+    y,
+    width,
+    height,
     src: source
   };
   localElements.value.push(element);
   selectedId.value = element.id;
+}
+
+/**
+ * 计算新元素的落点，使其出现在用户当前可见的画布中央。
+ * 放大后页面会纵向滚动，若仍固定在文档顶部添加，用户在底部时看不到新元素。
+ * 以画布滚动容器的可视区域中心换算成页面相对坐标（0-1），再夹取避免越界。
+ * @param {number} width - 元素相对宽度（占页面宽度比例）。
+ * @param {number} height - 元素相对高度（占页面高度比例）。
+ * @returns {{ x: number, y: number }} 元素左上角的相对坐标。
+ */
+function placeInView(width, height) {
+  const scroll = canvasScrollRef.value;
+  const surface = pageSurfaceRef.value;
+  if (!scroll || !surface) return { x: 0.18, y: 0.18 };
+
+  const scrollRect = scroll.getBoundingClientRect();
+  const surfaceRect = surface.getBoundingClientRect();
+  // 可视区域中心相对页面左上角的像素偏移（考虑页面可能只有部分在视口内）。
+  const centerX = scrollRect.left + scrollRect.width / 2 - surfaceRect.left;
+  const centerY = scrollRect.top + scrollRect.height / 2 - surfaceRect.top;
+  const relX = surfaceRect.width ? centerX / surfaceRect.width - width / 2 : 0.18;
+  const relY = surfaceRect.height ? centerY / surfaceRect.height - height / 2 : 0.18;
+  return {
+    x: clamp(relX, 0, Math.max(0, 1 - width)),
+    y: clamp(relY, 0, Math.max(0, 1 - height))
+  };
 }
 
 function startSampling() {
@@ -470,7 +618,80 @@ function handleStagePointerDown(event) {
     samplePageColor(event);
     return;
   }
-  if (event.target === event.currentTarget || event.target === canvasRef.value) selectedId.value = null;
+  // 元素与其手柄均已 .stop 阻止冒泡，事件能到达此处即代表点在页面空白区。
+  beginPan(event);
+}
+
+/**
+ * 点击画布滚动区（页面周围的灰底空白）时开始拖动平移。
+ * 页面本体的空白点击由 handleStagePointerDown 处理，这里补上页面之外的区域。
+ * @param {PointerEvent} event - 指针事件。
+ * @returns {void}
+ */
+function handleScrollPointerDown(event) {
+  if (isSampling.value) return;
+  beginPan(event);
+}
+
+/**
+ * 开始在空白处拖动平移画布：记录起点与容器初始滚动位置。
+ * 若指针基本未移动，则在结束时视为空白点击，取消选中高亮。
+ * @param {PointerEvent} event - 指针事件。
+ * @returns {void}
+ */
+/**
+ * 开始拖动平移画布。
+ * @param {PointerEvent} event - 指针事件。
+ * @param {boolean} [clearOnClick=true] - 静态点击（几乎未拖动）时是否取消选中。
+ *   从空白处触发时为 true；从选中元素触发时为 false，避免刚选中又被清除。
+ * @returns {void}
+ */
+function beginPan(event, clearOnClick = true) {
+  const scroll = canvasScrollRef.value;
+  // pointerdown 会先后冒泡到页面 surface 与滚动容器两个处理器，已在平移中则忽略重复调用。
+  if (!scroll || panState.value) return;
+  event.preventDefault();
+  panState.value = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    scrollLeft: scroll.scrollLeft,
+    scrollTop: scroll.scrollTop,
+    moved: false,
+    clearOnClick
+  };
+  // 指针捕获到滚动容器，保证拖动经过元素或移出容器时仍持续收到 move/up。
+  scroll.setPointerCapture?.(event.pointerId);
+  scroll.addEventListener('pointermove', handlePanMove);
+  scroll.addEventListener('pointerup', finishPan);
+  scroll.addEventListener('pointercancel', finishPan);
+}
+
+function handlePanMove(event) {
+  const state = panState.value;
+  const scroll = canvasScrollRef.value;
+  if (!state || !scroll) return;
+  const deltaX = event.clientX - state.startX;
+  const deltaY = event.clientY - state.startY;
+  if (!state.moved && Math.hypot(deltaX, deltaY) > 4) state.moved = true;
+  scroll.scrollLeft = state.scrollLeft - deltaX;
+  scroll.scrollTop = state.scrollTop - deltaY;
+}
+
+function finishPan() {
+  const scroll = canvasScrollRef.value;
+  // 空白处的静态点击（几乎未拖动）取消选中；从选中元素触发的平移不清除选中。
+  if (panState.value && !panState.value.moved && panState.value.clearOnClick) {
+    selectedId.value = null;
+    editingTextId.value = null;
+  }
+  if (scroll) {
+    if (panState.value) scroll.releasePointerCapture?.(panState.value.pointerId);
+    scroll.removeEventListener('pointermove', handlePanMove);
+    scroll.removeEventListener('pointerup', finishPan);
+    scroll.removeEventListener('pointercancel', finishPan);
+  }
+  panState.value = null;
 }
 
 function samplePageColor(event) {
@@ -494,8 +715,14 @@ function startMove(event, elementId) {
   }
   const element = findElement(elementId);
   if (!element || element.id === editingTextId.value) return;
-  selectedId.value = elementId;
-  beginTransform(event, 'move', element);
+  // 需求：元素默认不可直接拖动。首次按下只选中，拖动交给页面平移；
+  // 只有该元素已处于选中态时，再次按下拖动才移动元素本身。
+  if (selectedId.value === elementId) {
+    beginTransform(event, 'move', element);
+  } else {
+    selectedId.value = elementId;
+    beginPan(event, false);
+  }
 }
 
 function startResize(event, elementId) {
@@ -511,19 +738,26 @@ function beginTransform(event, mode, element) {
   transformState.value = {
     mode,
     elementId: element.id,
+    pointerId: event.pointerId,
     startX: event.clientX,
     startY: event.clientY,
+    moved: false,
     origin: { x: element.x, y: element.y, width: element.width, height: element.height },
     rect: surface.getBoundingClientRect()
   };
-  window.addEventListener('pointermove', handlePointerMove);
-  window.addEventListener('pointerup', finishTransform, { once: true });
+  // 指针捕获到稳定的页面 surface：选中元素触发的重渲染会替换元素节点，
+  // 监听挂在 surface 上并捕获指针，拖动才不会因节点替换而中断（首次点击即可拖动）。
+  surface.setPointerCapture?.(event.pointerId);
+  surface.addEventListener('pointermove', handlePointerMove);
+  surface.addEventListener('pointerup', finishTransform);
+  surface.addEventListener('pointercancel', finishTransform);
 }
 
 function handlePointerMove(event) {
   const state = transformState.value;
   const element = state && findElement(state.elementId);
   if (!state || !element) return;
+  if (Math.abs(event.clientX - state.startX) > 3 || Math.abs(event.clientY - state.startY) > 3) state.moved = true;
   const deltaX = (event.clientX - state.startX) / state.rect.width;
   const deltaY = (event.clientY - state.startY) / state.rect.height;
 
@@ -537,8 +771,20 @@ function handlePointerMove(event) {
 }
 
 function finishTransform() {
+  const state = transformState.value;
+  const surface = pageSurfaceRef.value;
+  if (surface) {
+    if (state) surface.releasePointerCapture?.(state.pointerId);
+    surface.removeEventListener('pointermove', handlePointerMove);
+    surface.removeEventListener('pointerup', finishTransform);
+    surface.removeEventListener('pointercancel', finishTransform);
+  }
   transformState.value = null;
-  window.removeEventListener('pointermove', handlePointerMove);
+  // 已选中元素上的静态点击（几乎未拖动）：文字元素直接进入编辑并显示光标。
+  if (state && state.mode === 'move' && !state.moved) {
+    const element = findElement(state.elementId);
+    if (element?.type === 'text') startTextEditing(element.id);
+  }
 }
 
 function updateFontSize(value) {
@@ -618,17 +864,43 @@ function saveElements() {
 }
 
 /**
- * 执行编辑页历史操作前，先将当前画布元素提交给父级历史栈。
- * 等待一轮响应式更新，确保紧随其后的撤销/重做针对刚保存的快照执行。
+ * 在编辑器内部历史栈上执行撤销或重做，只影响当前页面元素，不触碰主页面的文件排序历史。
+ * 先提交待记录的改动，确保撤销/重做针对最新快照执行。
  * @param {'undo' | 'redo'} action - 要执行的历史操作。
- * @returns {Promise<void>}
+ * @returns {void}
  */
-async function requestHistoryAction(action) {
-  if (isDirty.value) {
-    saveElements();
-    await nextTick();
+function requestHistoryAction(action) {
+  // 若有防抖中的改动，先立即提交一次快照，避免撤销跳过最近一步。
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+    commitElementChange();
   }
-  emit(action);
+
+  if (action === 'undo') {
+    if (elementUndoStack.value.length <= 1) return;
+    elementRedoStack.value.push(elementUndoStack.value.pop());
+    applyElementHistory(elementUndoStack.value[elementUndoStack.value.length - 1]);
+  } else {
+    if (elementRedoStack.value.length === 0) return;
+    const next = elementRedoStack.value.pop();
+    elementUndoStack.value.push(next);
+    applyElementHistory(next);
+  }
+}
+
+/**
+ * 把历史快照恢复到画布，并同步给父级保存。恢复期间抑制历史记录，避免回环。
+ * 快照仅含可持久化元素，需与当前识别出的原文字块重新合并，保持未改动原文字可见。
+ * @param {Array} snapshot - 可持久化元素快照。
+ * @returns {void}
+ */
+function applyElementHistory(snapshot) {
+  isHistoryRestoring = true;
+  localElements.value = mergeWithSourceText(snapshot);
+  selectedId.value = null;
+  editingTextId.value = null;
+  saveElements();
+  nextTick(() => { isHistoryRestoring = false; });
 }
 
 function elementStyle(element) {
@@ -769,7 +1041,9 @@ async function startTextEditing(elementId) {
   editingTextId.value = elementId;
   await nextTick();
   const textEditor = textEditorRefs.get(elementId);
-  fitTextElementWidth(element, textEditor);
+  // 命令式写入初始文本：编辑态节点不做插值，需手动同步一次当前内容。
+  if (textEditor) textEditor.innerText = element.text || '';
+  fitTextElementWidth(element);
   await nextTick();
   textEditorRefs.get(elementId)?.focus();
   selectTextContents(textEditorRefs.get(elementId));
@@ -779,6 +1053,8 @@ function updateTextContent(event, elementId) {
   const element = findElement(elementId);
   if (!element) return;
   element.text = event.currentTarget.innerText.replace(/\r/g, '');
+  // 输入时优先横向扩宽，让单行文字不换行；触及页面右边界后再由 CSS 自动换行并增高。
+  fitTextElementWidth(element);
   resizeTextElement(element, event.currentTarget);
 }
 
@@ -799,29 +1075,32 @@ function resizeTextElement(element, textEditor) {
 }
 
 /**
- * 双击原 PDF 文字时，按浏览器实际字体度量补足单行显示所需的宽度。
- * PDF 内嵌字体与本地替代字体的字宽可能略有不同，不能只依赖 PDF 文本项的原始宽度。
+ * 按浏览器实际字体度量，向右扩宽文字框以容纳最长一行，避免过早换行。
+ * 扩宽以页面右边界为上限（不移动左边缘），触界后剩余文字交由 CSS 自动换行。
+ * PDF 内嵌字体与本地替代字体字宽可能不同，不能只依赖 PDF 文本项的原始宽度。
  * @param {Object} element - 当前文字元素。
  * @param {HTMLElement | undefined} textEditor - 内容可编辑文字节点。
  * @returns {void}
  */
-function fitTextElementWidth(element, textEditor) {
+function fitTextElementWidth(element) {
   const surface = pageSurfaceRef.value;
-  if (!surface || !textEditor || !element.text) return;
+  const surfaceWidth = surface?.clientWidth;
+  if (!surfaceWidth || !element.text) return;
 
-  const context = document.createElement('canvas').getContext('2d');
+  // 用元素自身属性拼字体，与 elementStyle 的渲染字号保持一致；
+  // 不读 getComputedStyle，避免其返回值拼进 canvas.font 时解析失败退化为 10px 而严重低估宽度。
+  const context = measureCanvas.getContext('2d');
   if (!context) return;
-  const styles = window.getComputedStyle(textEditor);
-  context.font = `${styles.fontWeight} ${styles.fontSize} ${styles.fontFamily}`;
+  const fontSize = Math.max(10, (element.fontSize || 0.03) * pageDisplayWidth.value);
+  const fontFamily = element.fontFamily || 'Arial';
+  context.font = `${element.fontWeight || 400} ${fontSize}px ${fontFamily}`;
   const longestLine = Math.max(...String(element.text).split('\n').map(line => context.measureText(line).width));
   const requiredWidth = Math.ceil(longestLine + 2);
-  const surfaceWidth = surface.clientWidth;
-  if (!surfaceWidth || requiredWidth <= element.width * surfaceWidth) return;
+  if (requiredWidth <= element.width * surfaceWidth) return;
 
-  const targetWidth = Math.min(requiredWidth / surfaceWidth, 1);
-  const rightEdge = Math.min(1, element.x + targetWidth);
-  element.x = Math.max(0, rightEdge - targetWidth);
-  element.width = Math.max(element.width, rightEdge - element.x);
+  // 右边界为 1 - x：宽度增长到页面边缘即止，之后文字换行而非越界。
+  const maxWidth = 1 - element.x;
+  element.width = Math.min(maxWidth, requiredWidth / surfaceWidth);
 }
 
 function selectTextContents(node) {
@@ -1169,7 +1448,21 @@ function observeCanvasViewport() {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 22px;
-  scrollbar-gutter: stable both-edges;
+  /* 隐藏滚动条：空白处按住拖动即可平移页面（见 beginPan） */
+  cursor: grab;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+/* 隐藏 WebKit 内核滚动条，滚动能力保留 */
+.pdf-page-editor__canvas-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 拖动平移进行中：光标反馈为抓取态 */
+.pdf-page-editor__canvas-scroll:active {
+  cursor: grabbing;
 }
 
 .pdf-page-editor__canvas-scroll.is-zoomed {
@@ -1387,6 +1680,60 @@ function observeCanvasViewport() {
   font-size: 14px;
 }
 
+/*
+  小屏遮罩：默认隐藏，仅在 ≤860px 媒体查询中显示。
+  基础规则须写在该媒体查询之前，避免同优先级下覆盖显示状态。
+*/
+.pdf-page-editor__mobile-guard {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  padding: 24px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.pdf-page-editor__mobile-guard-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 32px 28px;
+  text-align: center;
+  background: var(--editor-panel);
+  border: 1px solid var(--editor-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+
+.pdf-page-editor__mobile-guard-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 18px;
+  font-size: 30px;
+  color: var(--editor-accent);
+  background: var(--editor-surface);
+  border-radius: 50%;
+}
+
+.pdf-page-editor__mobile-guard-card h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--editor-ink);
+}
+
+.pdf-page-editor__mobile-guard-card p {
+  margin: 0 0 22px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--editor-muted);
+}
+
 @media (max-width: 1024px) {
   .pdf-page-editor__workspace {
     grid-template-columns: 156px minmax(0, 1fr) 256px;
@@ -1398,6 +1745,15 @@ function observeCanvasViewport() {
 }
 
 @media (max-width: 860px) {
+  .pdf-page-editor__mobile-guard {
+    display: flex;
+    animation: editor-guard-fade 240ms ease both;
+  }
+
+  .pdf-page-editor__mobile-guard-card {
+    animation: editor-guard-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   .pdf-page-editor {
     height: auto;
     min-height: 100dvh;
@@ -1509,6 +1865,25 @@ function observeCanvasViewport() {
   .pdf-page-editor__tool,
   .pdf-page-editor :deep(.el-button) {
     transition: box-shadow 160ms ease, border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  }
+}
+
+/* 遮罩入场动画：背景淡入 + 卡片轻微上浮，克制不夸张 */
+@keyframes editor-guard-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes editor-guard-rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 尊重系统减少动效偏好：直接呈现，不做位移/缩放 */
+@media (prefers-reduced-motion: reduce) {
+  .pdf-page-editor__mobile-guard,
+  .pdf-page-editor__mobile-guard-card {
+    animation: none;
   }
 }
 </style>

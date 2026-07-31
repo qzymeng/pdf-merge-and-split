@@ -10,12 +10,8 @@
     :page-num="editingPage.pageNum"
     :pdf-bytes="editingPage.pdfBytes"
     :elements="editingPage.elements"
-    :undo-disabled="!history.canUndo()"
-    :redo-disabled="!history.canRedo()"
     @back="closePageEditor"
     @save="savePageElements"
-    @undo="undoHistory"
-    @redo="redoHistory"
   />
 
   <div v-else class="pdf-editor">
@@ -117,8 +113,10 @@
                   :missing-names="element.missingNames"
                   :deleted="element.deleted"
                   :show-actions="true"
+                  :show-edit="true"
                   @render="(canvas) => renderPage(element.id, 1, canvas)"
                   @preview="!element.deleted && element.missingNames.length === 0 && openPreview(element.id, (element.pages[0]?.originalPageIndex ?? 0) + 1)"
+                  @edit="!element.deleted && element.missingNames.length === 0 && openPageEditor(element.id, 0)"
                   @click="handleFileClick(element.id, $event)"
                   @toggle-delete="toggleFileDelete(element.id)"
                   @copy="copyFile(element.id)"
@@ -237,10 +235,13 @@ const {
 
 const history = useHistory(files, setFiles);
 
-// 监听文件列表变化并自动记录历史（除了初始化阶段）
+// 监听文件列表变化并自动记录历史（除了初始化阶段）。
+// 进入页面编辑器时，元素改动由编辑器自身的历史栈管理，这里不再压入全局页面历史，
+// 使“页面排序/删除”与“页面内元素编辑”的撤销重做互不干扰。
 let initialized = false;
 watch(files, (newVal) => {
   if (!initialized) return;
+  if (editingPage.value) return;
   history.push(newVal);
 }, { deep: true });
 
@@ -493,6 +494,9 @@ async function redoHistory() {
 
 function closePageEditor() {
   editingPage.value = null;
+  // 编辑器内的元素改动已写入 files 但未进全局历史，退出时把最新 files 更新为历史栈基线，
+  // 之后对页面排序/删除执行撤销时才不会连带回退这些元素改动。
+  history.replaceTop(files.value);
 }
 
 function preventDragDefaults(e) {

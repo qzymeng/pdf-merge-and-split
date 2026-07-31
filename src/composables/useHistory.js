@@ -124,6 +124,23 @@ export function useHistory(stateRef, onRestore) {
     localStorage.removeItem(HISTORY_KEY);
   }
 
+  /**
+   * 用最新状态替换栈顶快照，但不新增撤销步骤。
+   * 用于页面编辑器退出后同步基线：编辑元素期间的改动不进入页面操作历史，
+   * 退出时把当前 files 写回栈顶，避免之后撤销某次页面操作时把元素改动一并丢失。
+   * @param {any} state - 需要作为新基线的当前状态。
+   * @returns {void}
+   */
+  function replaceTop(state) {
+    const snapshot = JSON.parse(JSON.stringify(state));
+    if (undoStack.value.length === 0) {
+      undoStack.value.push(snapshot);
+    } else {
+      undoStack.value[undoStack.value.length - 1] = snapshot;
+    }
+    saveToLocal();
+  }
+
   return {
     undoStack,
     redoStack,
@@ -132,6 +149,7 @@ export function useHistory(stateRef, onRestore) {
     redo,
     init,
     clear,
+    replaceTop,
     canUndo: () => undoStack.value.length > 1,
     canRedo: () => redoStack.value.length > 0
   };

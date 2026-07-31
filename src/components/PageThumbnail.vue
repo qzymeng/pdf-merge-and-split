@@ -18,24 +18,21 @@
       </div>
     </div>
 
-    <!-- 预览按钮 -->
-    <el-tooltip v-if="showPreview && !missing && !deleted" content="预览页面" placement="left">
-      <el-button
-        class="page-thumbnail__preview-btn"
-        type="primary"
-        :icon="ZoomIn"
-        circle
-        size="small"
-        @click.stop="$emit('preview')"
-      />
-    </el-tooltip>
-
-    <!-- 操作按钮（独立文件模式，浮在右上角，与 FileCard 一致） -->
-    <div v-if="showActions" class="page-thumbnail__actions">
-      <el-tooltip content="复制" placement="left">
+    <!--
+      右上角按钮竖列：单文件模式下依次为 编辑、预览、复制、删除。
+      各按钮独立显隐——编辑/预览需页面未缺失且未删除，复制/删除随 showActions。
+    -->
+    <div class="page-thumbnail__tool-stack">
+      <el-tooltip v-if="showEdit && !missing && !deleted" content="编辑页面" placement="left">
+        <el-button type="success" :icon="Edit" circle size="small" @click.stop="$emit('edit')" />
+      </el-tooltip>
+      <el-tooltip v-if="showPreview && !missing && !deleted" content="预览页面" placement="left">
+        <el-button type="primary" :icon="ZoomIn" circle size="small" @click.stop="$emit('preview')" />
+      </el-tooltip>
+      <el-tooltip v-if="showActions" content="复制" placement="left">
         <el-button :icon="CopyDocument" circle size="small" @click.stop="$emit('copy')" />
       </el-tooltip>
-      <el-tooltip :content="deleted ? '取消删除' : '标记删除'" placement="left">
+      <el-tooltip v-if="showActions" :content="deleted ? '取消删除' : '标记删除'" placement="left">
         <el-button :type="deleted ? 'success' : 'warning'" :icon="Delete" circle size="small" @click.stop="$emit('toggle-delete')" />
       </el-tooltip>
     </div>
@@ -85,7 +82,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
-import { ZoomIn, Delete, CopyDocument, Rank } from '@element-plus/icons-vue';
+import { ZoomIn, Edit, Delete, CopyDocument, Rank } from '@element-plus/icons-vue';
 
 const props = defineProps({
   pageNum: { type: Number, required: true },
@@ -95,11 +92,12 @@ const props = defineProps({
   missing: { type: Boolean, default: false },
   missingNames: { type: Array, default: () => [] },
   showPreview: { type: Boolean, default: true },
+  showEdit: { type: Boolean, default: false },
   showActions: { type: Boolean, default: false },
   editable: { type: Boolean, default: true }
 });
 
-const emit = defineEmits(['toggle-delete', 'copy', 'render', 'preview', 'rename', 'editing-change']);
+const emit = defineEmits(['toggle-delete', 'copy', 'render', 'preview', 'edit', 'rename', 'editing-change']);
 
 const canvasRef = ref(null);
 const isEditing = ref(false);
@@ -202,26 +200,11 @@ function handleRename() {
   word-break: break-all;
 }
 
-.page-thumbnail__preview-btn {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  opacity: 0;
-  transition: opacity 0.2s;
-  z-index: 5;
-}
-
-.page-thumbnail:hover .page-thumbnail__preview-btn {
-  opacity: 1;
-}
-
-/* showActions 模式下预览按钮移到左上角，避免与右上角操作按钮重叠 */
-.page-thumbnail:has(.page-thumbnail__actions) .page-thumbnail__preview-btn {
-  right: auto;
-  left: 16px;
-}
-
-.page-thumbnail__actions {
+/*
+  右上角按钮竖列：tools（编辑/预览）与 actions（复制/删除）在同一竖列内自上而下堆叠，
+  最终顺序为 编辑、预览、复制、删除。悬停时整列淡入。
+*/
+.page-thumbnail__tool-stack {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -233,7 +216,7 @@ function handleRename() {
   z-index: 5;
 }
 
-.page-thumbnail:hover .page-thumbnail__actions {
+.page-thumbnail:hover .page-thumbnail__tool-stack {
   opacity: 1;
 }
 
@@ -327,23 +310,13 @@ function handleRename() {
   .page-thumbnail {
     padding: 12px;
   }
-  .page-thumbnail__preview-btn,
-  .page-thumbnail__actions {
+  /* 移动端按钮竖列常驻显示，无悬停机制 */
+  .page-thumbnail__tool-stack {
     opacity: 1;
-  }
-  .page-thumbnail__preview-btn {
-    top: 4px;
-    right: 4px;
-    padding: 6px;
-  }
-  .page-thumbnail:has(.page-thumbnail__actions) .page-thumbnail__preview-btn {
-    left: 4px;
-  }
-  .page-thumbnail__actions {
     top: 4px;
     right: 4px;
   }
-  .page-thumbnail__actions .el-button {
+  .page-thumbnail__tool-stack .el-button {
     padding: 6px;
   }
   .page-thumbnail__canvas-wrapper {

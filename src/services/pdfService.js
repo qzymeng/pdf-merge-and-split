@@ -5,9 +5,10 @@
  */
 import { PDFDocument, rgb } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
+// worker 通过 Vite ?url 打包为本地资源，与页面同源加载，避免 CDN 被墙导致的加载缓慢
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-// 使用 CDN 加载 worker，避免服务器 .mjs MIME type 问题
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 // 缓存pdf.js文档实例，避免重复加载导致ArrayBuffer被转移
 let cachedPdfDoc = null;

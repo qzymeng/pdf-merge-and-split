@@ -62,11 +62,13 @@
               :page-num="element.originalPageIndex + 1"
               :file-name="file.name"
               :show-preview="false"
+              :show-edit="true"
               :editable="false"
               :deleted="element.deleted || false"
               :missing="isPageMissing(element)"
               :missing-names="getPageMissingNames(element)"
               @toggle-delete="handleToggleDelete(index)"
+              @edit="handleEditPage(index)"
               @render="(canvas) => handleRenderPage(element, canvas)"
             />
           </div>
@@ -227,6 +229,17 @@ function openPreview(pageIndex) {
 function handlePageClick(pageIndex) {
   if (isDragging.value || suppressClick.value) return;
   openPreview(pageIndex);
+}
+
+/**
+ * 进入独立页面编辑工作台。缺失或已删除页面不允许编辑，避免拿不到原始 PDF 字节。
+ * @param {number} pageIndex - 页面在当前文件中的索引。
+ * @returns {void}
+ */
+function handleEditPage(pageIndex) {
+  const pageRef = localPages.value[pageIndex];
+  if (!pageRef || pageRef.deleted || isPageMissing(pageRef)) return;
+  emit('edit-page', pageIndex);
 }
 
 function closePreview() {
