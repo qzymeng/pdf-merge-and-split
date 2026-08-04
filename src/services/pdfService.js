@@ -369,14 +369,16 @@ function drawTextToCanvas(context, canvas, element, box) {
   context.clip();
   context.font = `${getFontWeight(element)} ${fontSize}px ${element.fontFamily || 'Arial'}`;
   context.fillStyle = element.color || '#111827';
-  context.textBaseline = 'top';
+  // 与编辑页 CSS line-height 对齐：每行文字在自身行框内垂直居中（上下各留半行距），
+  // 而非贴行框顶部绘制。用 middle 基线 + 行框中心，避免预览/导出时文字整体上移被截断。
+  context.textBaseline = 'middle';
   context.textAlign = textAlign;
 
-  let y = box.y;
+  let lineTop = box.y;
   for (const line of wrapText(context, element.text, box.width)) {
-    if (y + lineHeight > box.y + box.height) break;
-    context.fillText(line, getTextStartX(box, textAlign), y);
-    y += lineHeight;
+    if (lineTop + lineHeight > box.y + box.height) break;
+    context.fillText(line, getTextStartX(box, textAlign), lineTop + lineHeight / 2);
+    lineTop += lineHeight;
   }
   context.restore();
 }
@@ -487,14 +489,15 @@ async function drawTextElement(pdfDoc, page, element, box) {
   const textAlign = element.textAlign || 'left';
   context.font = `${getFontWeight(element)} ${fontSize}px ${element.fontFamily || 'Arial'}`;
   context.fillStyle = element.color || '#111827';
-  context.textBaseline = 'top';
+  // 与编辑页 CSS line-height 对齐：每行在自身行框内垂直居中绘制，避免导出文字整体上移被截断。
+  context.textBaseline = 'middle';
   context.textAlign = textAlign;
 
-  let y = 0;
+  let lineTop = 0;
   for (const line of wrapText(context, element.text, canvas.width)) {
-    if (y + lineHeight > canvas.height) break;
-    context.fillText(line, getTextStartX({ x: 0, width: canvas.width }, textAlign), y);
-    y += lineHeight;
+    if (lineTop + lineHeight > canvas.height) break;
+    context.fillText(line, getTextStartX({ x: 0, width: canvas.width }, textAlign), lineTop + lineHeight / 2);
+    lineTop += lineHeight;
   }
 
   const image = await pdfDoc.embedPng(canvas.toDataURL('image/png'));
