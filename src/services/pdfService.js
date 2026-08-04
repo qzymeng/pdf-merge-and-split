@@ -136,6 +136,179 @@ export async function getPageTextBlocks(pdfBytes, pageNum) {
   return mergeTextRuns(runs);
 }
 
+/**
+ * 提取当前 PDF 页面内嵌的位图图片，供编辑器作为可编辑图片元素浮层展示。
+ * 通过遍历页面操作符列表定位 paintImageXObject，并跟踪图形状态矩阵还原每张图片在页面上的位置与尺寸。
+ * 仅处理真实位图（有 bitmap 或 RGB/RGBA 像素数据），跳过用于文字/矢量描边的图像蒙版（paintImageMaskXObject）。
+ * @param {Uint8Array} pdfBytes - PDF 二进制数据。
+ * @param {number} pageNum - 页码（从 1 开始）。
+ * @returns {Promise<Array<Object>>} 每项含 { src, x, y, width, height }，坐标为 0-1 归一化相对页面尺寸。
+ */
+export async function getPageImages(pdfBytes, pageNum) {
+  if (!pdfBytes || !pageNum) return [];
+
+  const pdfDoc = await getDocument(pdfBytes);
+  const page = await pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1 });
+  const pageWidth = viewport.width;
+  const pageHeight = viewport.height;
+  const opList = await page.getOperatorList();
+  const { fnArray, argsArray } = opList;
+
+  // 图形状态矩阵栈：PDF 图片以单位正方形 [0,1]×[0,1] 定义，实际位置由当前变换矩阵决定。
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  const images = [];
+
+  for (let i = 0; i < fnArray.length; i += 1) {
+    const fn = fnArray[i];
+    if (fn === pdfjsLib.OPS.save) {
+      stack.push(ctm.slice());
+    } else if (fn === pdfjsLib.OPS.restore) {
+      ctm = stack.pop() || [1, 0, 0, 1, 0, 0];
+    } else if (fn === pdfjsLib.OPS.transform) {
+      ctm = multiplyMatrix(ctm, argsArray[i]);
+    } else if (fn === pdfjsLib.OPS.paintImageXObject) {
+      const src = await extractImageDataUrl(page, argsArray[i][0]);
+      if (!src) continue;
+      const bounds = matrixToRelativeBounds(ctm, pageWidth, pageHeight);
+      if (bounds) images.push({ src, ...bounds });
+    }
+  }
+
+  return images;
+}
+
+/**
+ * 组合两个 PDF 变换矩阵，返回等价于“先应用 second 再应用 first”的复合矩阵。
+ * @param {number[]} first - 当前 CTM [a,b,c,d,e,f]。
+ * @param {number[]} second - 新的变换矩阵。
+ * @returns {number[]} 复合后的矩阵。
+ */
+function multiplyMatrix(first, second) {
+  const [a1, b1, c1, d1, e1, f1] = first;
+  const [a2, b2, c2, d2, e2, f2] = second;
+  return [
+    a1 * a2 + c1 * b2,
+    b1 * a2 + d1 * b2,
+    a1 * c2 + c1 * d2,
+    b1 * c2 + d1 * d2,
+    a1 * e2 + c1 * f2 + e1,
+    b1 * e2 + d1 * f2 + f1
+  ];
+}
+
+/**
+ * 将图片单位正方形经变换矩阵映射后的包围盒转换为页面相对坐标。
+ * PDF 坐标系原点在左下且 y 向上，需翻转为页面自上而下的相对坐标。
+ * @param {number[]} ctm - 当前变换矩阵。
+ * @param {number} pageWidth - 页面宽度（点）。
+ * @param {number} pageHeight - 页面高度（点）。
+ * @returns {{x:number,y:number,width:number,height:number}|null} 归一化边界，尺寸过小则返回 null。
+ */
+function matrixToRelativeBounds(ctm, pageWidth, pageHeight) {
+  const [a, b, c, d, e, f] = ctm;
+  const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [
+    a * x + c * y + e,
+    b * x + d * y + f
+  ]);
+  const xs = corners.map(point => point[0]);
+  const ys = corners.map(point => point[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const width = (maxX - minX) / pageWidth;
+  const height = (maxY - minY) / pageHeight;
+  // 过滤退化或极小的图片（如 1px 占位、装饰线），避免生成难以操作的元素。
+  if (width < 0.01 || height < 0.01) return null;
+
+  return {
+    x: clampCanvasValue(minX / pageWidth, 0, 1),
+    y: clampCanvasValue(1 - maxY / pageHeight, 0, 1),
+    width: Math.min(width, 1),
+    height: Math.min(height, 1)
+  };
+}
+
+/**
+ * 从 pdf.js 页面对象存储中取出图片并栅格化为 PNG dataURL。
+ * pdf.js 4.x 主线程通常以 ImageBitmap 返回；无 bitmap 时回退处理 RGBA/RGB 原始像素。
+ * @param {import('pdfjs-dist').PDFPageProxy} page - 当前页面代理。
+ * @param {string} objId - 图片对象 ID。
+ * @returns {Promise<string|null>} PNG dataURL，无法解析则返回 null。
+ */
+async function extractImageDataUrl(page, objId) {
+  try {
+    const image = await resolvePageObject(page, objId);
+    if (!image || !image.width || !image.height) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+
+    if (image.bitmap) {
+      context.drawImage(image.bitmap, 0, 0);
+    } else if (image.data) {
+      const imageData = context.createImageData(image.width, image.height);
+      if (!fillImageData(imageData.data, image)) return null;
+      context.putImageData(imageData, 0, 0);
+    } else {
+      return null;
+    }
+
+    return canvas.toDataURL('image/png');
+  } catch (error) {
+    console.warn('提取页面图片失败:', error);
+    return null;
+  }
+}
+
+/**
+ * 以回调形式安全读取 pdf.js 对象存储；对象未就绪时等待其解析。
+ * @param {import('pdfjs-dist').PDFPageProxy} page - 页面代理。
+ * @param {string} objId - 对象 ID，g_ 前缀走公共存储。
+ * @returns {Promise<Object|null>}
+ */
+function resolvePageObject(page, objId) {
+  return new Promise(resolve => {
+    try {
+      const store = objId.startsWith('g_') ? page.commonObjs : page.objs;
+      store.get(objId, resolve);
+    } catch (error) {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * 将 pdf.js 图片原始像素按其色彩类型填入 RGBA 缓冲区。
+ * @param {Uint8ClampedArray} target - 目标 RGBA 缓冲（长度 = w*h*4）。
+ * @param {Object} image - pdf.js 图片对象，含 data、kind、width、height。
+ * @returns {boolean} 是否成功填充。
+ */
+function fillImageData(target, image) {
+  const { data, width, height, kind } = image;
+  const pixels = width * height;
+
+  if (kind === pdfjsLib.ImageKind.RGBA_32BPP) {
+    target.set(data.subarray(0, pixels * 4));
+    return true;
+  }
+  if (kind === pdfjsLib.ImageKind.RGB_24BPP) {
+    for (let i = 0; i < pixels; i += 1) {
+      target[i * 4] = data[i * 3];
+      target[i * 4 + 1] = data[i * 3 + 1];
+      target[i * 4 + 2] = data[i * 3 + 2];
+      target[i * 4 + 3] = 255;
+    }
+    return true;
+  }
+  // 其余色彩类型（如 1bpp 灰度）在主线程较少出现，暂不还原，交由背景保留原图。
+  return false;
+}
+
 function mergeTextRuns(runs) {
   const blocks = [];
 
@@ -335,12 +508,20 @@ export async function drawPageElementsToCanvas(canvas, elements = []) {
         context.fillRect(originalBox.x, originalBox.y, originalBox.width, originalBox.height);
       }
       if (!element.deleted && element.text?.trim()) drawTextToCanvas(context, canvas, element, box);
-    } else if (element.type === 'image' && element.src) {
-      try {
-        const image = await loadCanvasImage(element.src);
-        context.drawImage(image, box.x, box.y, box.width, box.height);
-      } catch (error) {
-        console.warn('预览图片元素失败:', error);
+    } else if (element.type === 'image') {
+      // 原图被移动/缩放/删除后，先用遮挡色盖住底图上的原始位置，避免重影。
+      if (element.sourceImageId) {
+        const originalBox = getCanvasElementBox(canvas, element.originalBounds || element);
+        context.fillStyle = element.backgroundColor || '#ffffff';
+        context.fillRect(originalBox.x, originalBox.y, originalBox.width, originalBox.height);
+      }
+      if (!element.deleted && element.src) {
+        try {
+          const image = await loadCanvasImage(element.src);
+          context.drawImage(image, box.x, box.y, box.width, box.height);
+        } catch (error) {
+          console.warn('预览图片元素失败:', error);
+        }
       }
     }
   }
@@ -440,6 +621,14 @@ export async function drawPageElements(pdfDoc, page, elements = []) {
       }
       if (!element.deleted && element.text?.trim()) await drawTextElement(pdfDoc, page, element, box);
     } else if (element.type === 'image' && element.src) {
+      // 原图被移动/缩放/删除时，先用遮挡色盖住底图上的原始位置，避免导出后出现两张图片。
+      if (element.sourceImageId) {
+        page.drawRectangle({
+          ...getElementBox(page, element.originalBounds || element),
+          color: hexToPdfColor(element.backgroundColor)
+        });
+      }
+      if (element.deleted) continue;
       const image = element.src.startsWith('data:image/png')
         ? await pdfDoc.embedPng(element.src)
         : await pdfDoc.embedJpg(element.src);

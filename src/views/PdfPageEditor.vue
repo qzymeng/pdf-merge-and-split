@@ -136,7 +136,15 @@
                     @pointerdown.stop="handleTextPointerDown($event, element)"
                   >{{ element.text }}</span>
                 </template>
-                <img v-else-if="element.type === 'image'" :src="element.src" alt="已添加图片元素" />
+                <!--
+                  未改动的原图已在底图画布中，不重复渲染 img，只保留透明容器供点选；
+                  一旦移动/缩放（hasSourceImageChanges）或为用户新增图片则渲染 img。
+                -->
+                <img
+                  v-else-if="element.type === 'image' && shouldRenderImage(element)"
+                  :src="element.src"
+                  alt="已添加图片元素"
+                />
                 <span
                   v-if="element.id === selectedId"
                   class="pdf-page-editor__resize-handle"
@@ -218,17 +226,17 @@
             </span>
           </label>
 
-          <label v-if="selectedElement.sourceTextId" class="pdf-page-editor__field">
+          <label v-if="selectedElement.sourceTextId || selectedElement.sourceImageId" class="pdf-page-editor__field">
             <span>原区域遮挡色</span>
             <span class="pdf-page-editor__color-control">
-              <input v-model="selectedElement.backgroundColor" type="color" aria-label="选择原文字背景色" />
-              <el-input v-model="selectedElement.backgroundColor" maxlength="7" aria-label="输入原文字背景色十六进制值" />
+              <input v-model="selectedElement.backgroundColor" type="color" aria-label="选择原区域背景色" />
+              <el-input v-model="selectedElement.backgroundColor" maxlength="7" aria-label="输入原区域背景色十六进制值" />
             </span>
           </label>
 
-          <div v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId" class="pdf-page-editor__sampler">
+          <div v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId || selectedElement.sourceImageId" class="pdf-page-editor__sampler">
             <div>
-              <strong>{{ selectedElement.sourceTextId ? '提取原区域背景色' : '从 PDF 取色' }}</strong>
+              <strong>{{ selectedElement.type === 'mask' ? '从 PDF 取色' : '提取原区域背景色' }}</strong>
               <span>点击页面任意位置取色，让遮挡层与原页面背景对齐</span>
             </div>
             <el-button :type="isSampling ? 'primary' : 'default'" @click="startSampling">
@@ -236,8 +244,8 @@
             </el-button>
           </div>
 
-          <p v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId" class="pdf-page-editor__tip">
-            {{ selectedElement.sourceTextId ? '保存后将遮挡原文字区域，再以当前样式绘制新文字。' : '遮挡块会作为不透明覆盖层写入导出的 PDF。' }}
+          <p v-if="selectedElement.type === 'mask' || selectedElement.sourceTextId || selectedElement.sourceImageId" class="pdf-page-editor__tip">
+            {{ sourceCoverTip }}
           </p>
 
           <el-button class="pdf-page-editor__delete" type="danger" plain @click="deleteSelected">删除元素</el-button>
@@ -271,7 +279,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RefreshLeft, RefreshRight, Monitor } from '@element-plus/icons-vue';
-import { getPageTextBlocks, inferTextBlockColors, renderPageToCanvas } from '../services/pdfService';
+import { getPageImages, getPageTextBlocks, inferTextBlockColors, renderPageToCanvas } from '../services/pdfService';
 
 const props = defineProps({
   fileName: { type: String, default: '' },
@@ -288,12 +296,14 @@ const canvasScrollRef = ref(null);
 const imageInputRef = ref(null);
 const localElements = ref([]);
 const sourceTextBlocks = ref([]);
+const sourceImageBlocks = ref([]);
 const selectedId = ref(null);
 const editingTextId = ref(null);
 const isSampling = ref(false);
 const panState = ref(null);
 const isRendering = ref(false);
 const isExtractingText = ref(false);
+const isExtractingImage = ref(false);
 const errorText = ref('');
 const transformState = ref(null);
 const pageDisplayWidth = ref(600);
@@ -319,10 +329,18 @@ const selectedElement = computed(() =>
 );
 const inspectorTitle = computed(() => {
   if (selectedElement.value?.sourceTextId) return '原 PDF 文字属性';
+  if (selectedElement.value?.sourceImageId) return '原 PDF 图片属性';
   const type = selectedElement.value?.type;
   return type === 'text' ? '文字属性' : type === 'mask' ? '遮挡块属性' : '图片 / 签名属性';
 });
+// 属性面板遮挡说明：遮挡块、原文字、原图片三种情形文案不同。
+const sourceCoverTip = computed(() => {
+  if (selectedElement.value?.sourceTextId) return '保存后将遮挡原文字区域，再以当前样式绘制新文字。';
+  if (selectedElement.value?.sourceImageId) return '移动或缩放原图后，将用遮挡色盖住原始位置，再在新位置绘制图片。';
+  return '遮挡块会作为不透明覆盖层写入导出的 PDF。';
+});
 const sourceTextCount = computed(() => sourceTextBlocks.value.length);
+const sourceImageCount = computed(() => sourceImageBlocks.value.length);
 const persistedElements = computed(() => localElements.value.filter(shouldPersistElement));
 const savedElementCount = computed(() => persistedElements.value.length);
 const isDirty = computed(() => JSON.stringify(persistedElements.value) !== JSON.stringify(props.elements || []));
@@ -337,9 +355,11 @@ const statusText = computed(() => {
   return sourceTextCount.value ? '双击原文字即可修改' : '从左侧添加元素后编辑';
 });
 const sourceTextStatus = computed(() => {
-  if (isExtractingText.value) return '正在识别文字';
-  if (sourceTextCount.value === 0) return '未识别可编辑原文字';
-  return `已识别 ${sourceTextCount.value} 个文字块`;
+  if (isExtractingText.value || isExtractingImage.value) return '正在识别原文字与图片';
+  const parts = [];
+  if (sourceTextCount.value) parts.push(`${sourceTextCount.value} 个文字块`);
+  if (sourceImageCount.value) parts.push(`${sourceImageCount.value} 张图片`);
+  return parts.length ? `已识别 ${parts.join(' · ')}` : '未识别可编辑原文字或图片';
 });
 const displayFontSize = computed(() => {
   if (!selectedElement.value) return 18;
@@ -353,7 +373,8 @@ const pageSurfaceStyle = computed(() => {
 
 async function initializeEditor() {
   sourceTextBlocks.value = [];
-  localElements.value = mergeWithSourceText(props.elements);
+  sourceImageBlocks.value = [];
+  localElements.value = mergeWithSourceElements(props.elements);
   selectedId.value = null;
   editingTextId.value = null;
   isSampling.value = false;
@@ -363,12 +384,13 @@ async function initializeEditor() {
   await nextTick();
   await renderPage();
   await loadSourceTextBlocks();
+  await loadSourceImages();
 }
 
 watch(() => props.elements, elements => {
   // 撤销/重做由本组件内部驱动，回灌 props 时不重复合并，避免覆盖刚恢复的快照。
   if (isHistoryRestoring) return;
-  localElements.value = mergeWithSourceText(elements);
+  localElements.value = mergeWithSourceElements(elements);
 }, { deep: true });
 
 watch(() => [props.pdfBytes, props.pageNum], initializeEditor);
@@ -487,12 +509,33 @@ async function loadSourceTextBlocks() {
     const extractedBlocks = await getPageTextBlocks(props.pdfBytes, props.pageNum);
     const blocks = inferTextBlockColors(canvasRef.value, extractedBlocks);
     sourceTextBlocks.value = blocks.map((block, index) => createSourceTextElement(block, index));
-    localElements.value = mergeWithSourceText(props.elements);
+    localElements.value = mergeWithSourceElements(props.elements);
   } catch (error) {
     sourceTextBlocks.value = [];
     errorText.value = `文字识别失败：${error.message}`;
   } finally {
     isExtractingText.value = false;
+  }
+}
+
+/**
+ * 提取原 PDF 页面中的内嵌图片，作为可移动/缩放/删除的图片元素识别出来。
+ * 与原文字块同一套机制：未改动的图片不落盘（原图已在底图与导出页中），
+ * 一旦移动、缩放或删除，则遮挡原位置并在新位置绘制。
+ * @returns {Promise<void>}
+ */
+async function loadSourceImages() {
+  if (!props.pdfBytes || !props.pageNum) return;
+  isExtractingImage.value = true;
+  try {
+    const extractedImages = await getPageImages(props.pdfBytes, props.pageNum);
+    sourceImageBlocks.value = extractedImages.map((image, index) => createSourceImageElement(image, index));
+    localElements.value = mergeWithSourceElements(props.elements);
+  } catch (error) {
+    sourceImageBlocks.value = [];
+    errorText.value = `图片识别失败：${error.message}`;
+  } finally {
+    isExtractingImage.value = false;
   }
 }
 
@@ -609,7 +652,9 @@ function placeInView(width, height) {
 }
 
 function startSampling() {
-  if (selectedElement.value?.type !== 'mask' && !selectedElement.value?.sourceTextId) return;
+  const element = selectedElement.value;
+  // 取色仅用于遮挡块颜色、原文字/原图被移动后遮挡原位置的底色。
+  if (element?.type !== 'mask' && !element?.sourceTextId && !element?.sourceImageId) return;
   isSampling.value = true;
 }
 
@@ -704,7 +749,8 @@ function samplePageColor(event) {
   const color = `#${[pixel[0], pixel[1], pixel[2]].map(value => value.toString(16).padStart(2, '0')).join('')}`;
 
   if (selectedElement.value?.type === 'mask') selectedElement.value.color = color;
-  if (selectedElement.value?.sourceTextId) selectedElement.value.backgroundColor = color;
+  // 原文字、原图片被移动后都以 backgroundColor 遮挡原位置，取色统一写入该字段。
+  if (selectedElement.value?.sourceTextId || selectedElement.value?.sourceImageId) selectedElement.value.backgroundColor = color;
   isSampling.value = false;
 }
 
@@ -803,7 +849,8 @@ function fitCanvasToWorkspace() {
 function deleteSelected() {
   if (!selectedId.value) return;
   const element = findElement(selectedId.value);
-  if (element?.sourceTextId) {
+  // 原文字、原图删除只做标记：删除动作需落盘并遮挡原位置，直接移除会在下次合并时被未改动块重新补回。
+  if (element?.sourceTextId || element?.sourceImageId) {
     element.deleted = true;
   } else {
     localElements.value = localElements.value.filter(item => item.id !== selectedId.value);
@@ -890,13 +937,13 @@ function requestHistoryAction(action) {
 
 /**
  * 把历史快照恢复到画布，并同步给父级保存。恢复期间抑制历史记录，避免回环。
- * 快照仅含可持久化元素，需与当前识别出的原文字块重新合并，保持未改动原文字可见。
+ * 快照仅含可持久化元素，需与当前识别出的原文字块、图片重新合并，保持未改动原元素可见。
  * @param {Array} snapshot - 可持久化元素快照。
  * @returns {void}
  */
 function applyElementHistory(snapshot) {
   isHistoryRestoring = true;
-  localElements.value = mergeWithSourceText(snapshot);
+  localElements.value = mergeWithSourceElements(snapshot);
   selectedId.value = null;
   editingTextId.value = null;
   saveElements();
@@ -938,13 +985,26 @@ function cloneElements(elements) {
   return JSON.parse(JSON.stringify(elements || []));
 }
 
-function mergeWithSourceText(elements) {
+/**
+ * 合并已保存改动与识别出的原 PDF 文字块、图片。
+ * 已保存的同 ID 原元素改动覆盖识别块，避免再次进入页面后出现两层。
+ * 渲染顺序：图片在最底、文字居中、用户新增元素在最上，保证文字与新元素点击优先级更高。
+ * @param {Array} elements - 已保存的可持久化元素。
+ * @returns {Array} 合并后的完整元素列表。
+ */
+function mergeWithSourceElements(elements) {
   const savedElements = cloneElements(elements);
-  const savedSourceIds = new Set(savedElements.filter(element => element.sourceTextId).map(element => element.sourceTextId));
-  const untouchedSourceBlocks = sourceTextBlocks.value
-    .filter(element => !savedSourceIds.has(element.sourceTextId))
+  const savedTextIds = new Set(savedElements.filter(element => element.sourceTextId).map(element => element.sourceTextId));
+  const savedImageIds = new Set(savedElements.filter(element => element.sourceImageId).map(element => element.sourceImageId));
+
+  const untouchedImages = sourceImageBlocks.value
+    .filter(element => !savedImageIds.has(element.sourceImageId))
     .map(element => ({ ...element, originalBounds: { ...element.originalBounds } }));
-  return [...untouchedSourceBlocks, ...savedElements];
+  const untouchedTexts = sourceTextBlocks.value
+    .filter(element => !savedTextIds.has(element.sourceTextId))
+    .map(element => ({ ...element, originalBounds: { ...element.originalBounds } }));
+
+  return [...untouchedImages, ...untouchedTexts, ...savedElements];
 }
 
 function createSourceTextElement(block, index) {
@@ -985,7 +1045,9 @@ function createSourceTextElement(block, index) {
 }
 
 function shouldPersistElement(element) {
-  return !element.sourceTextId || hasSourceTextChanges(element);
+  if (element.sourceTextId) return hasSourceTextChanges(element);
+  if (element.sourceImageId) return hasSourceImageChanges(element);
+  return true;
 }
 
 function hasSourceTextChanges(element) {
@@ -1007,7 +1069,10 @@ function hasSourceTextChanges(element) {
 }
 
 function needsOriginalCover(element) {
-  return Boolean(element.sourceTextId) && (hasSourceTextChanges(element) || element.id === editingTextId.value);
+  if (element.sourceTextId) return hasSourceTextChanges(element) || element.id === editingTextId.value;
+  // 原图被移动、缩放或删除后，用遮挡色盖住底图上的原始位置，避免出现两张图片。
+  if (element.sourceImageId) return hasSourceImageChanges(element);
+  return false;
 }
 
 function sourceCoverStyle(element) {
@@ -1023,6 +1088,62 @@ function sourceCoverStyle(element) {
 
 function shouldRenderText(element) {
   return !element.deleted && (!element.sourceTextId || hasSourceTextChanges(element) || element.id === editingTextId.value);
+}
+
+/**
+ * 由 getPageImages 提取的内嵌图片构造可编辑图片元素。
+ * 与原文字块同一套“未改动不落盘”的机制：originalBounds 记录识别时的原始位置，
+ * backgroundColor 用于图片被移动/删除后遮挡底图上的原始位置（默认白色，可用吸管取色）。
+ * @param {Object} image - getPageImages 返回的图片，含 src 与归一化坐标。
+ * @param {number} index - 页内序号，用于生成稳定 ID。
+ * @returns {Object} 图片型原元素。
+ */
+function createSourceImageElement(image, index) {
+  const sourceImageId = `source_image_${props.pageNum}_${index}`;
+  const originalBounds = {
+    x: image.x,
+    y: image.y,
+    width: image.width,
+    height: image.height
+  };
+  return {
+    id: sourceImageId,
+    sourceImageId,
+    type: 'image',
+    src: image.src,
+    x: image.x,
+    y: image.y,
+    width: image.width,
+    height: image.height,
+    originalBounds,
+    backgroundColor: '#ffffff',
+    deleted: false
+  };
+}
+
+/**
+ * 判断原图元素相对识别时是否有改动：被删除或位置/尺寸变化即视为已改动，需落盘并遮挡原位置。
+ * @param {Object} element - 图片型原元素。
+ * @returns {boolean}
+ */
+function hasSourceImageChanges(element) {
+  if (!element.sourceImageId) return false;
+  const originalBounds = element.originalBounds || {};
+  return element.deleted
+    || Math.abs((element.x || 0) - (originalBounds.x || 0)) > 0.0001
+    || Math.abs((element.y || 0) - (originalBounds.y || 0)) > 0.0001
+    || Math.abs((element.width || 0) - (originalBounds.width || 0)) > 0.0001
+    || Math.abs((element.height || 0) - (originalBounds.height || 0)) > 0.0001;
+}
+
+/**
+ * 是否绘制图片本体。未改动的原图已存在于底图与导出页中，无需覆盖层再画一遍，
+ * 但仍保留透明的元素容器以供点击选中；用户新增图片始终绘制。
+ * @param {Object} element - 图片元素。
+ * @returns {boolean}
+ */
+function shouldRenderImage(element) {
+  return !element.deleted && (!element.sourceImageId || hasSourceImageChanges(element));
 }
 
 function setTextEditorRef(elementId, node) {
